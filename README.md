@@ -1,31 +1,40 @@
+<div align="center">
+
 # Preview
 
-I built Preview to share interactive HTML reports and other deliverables without deploying a separate website for each one. It lets me publish content, create links that expire or can be revoked, attach optional PDF companions, and see limited aggregate engagement.
+**Interactive work, shared simply.**
 
-I can manage publications and links through a web interface or an authenticated MCP server, including from AI clients and agents. The application runs on Cloudflare Workers and D1, with uploaded content isolated from the owner interface.
+Publish HTML experiences, share deliberate links and see a few honest signals.
 
-Preview is a personal tool I use in production. The source code is public for people interested in how it works or in running their own instance, not a hosted product for third parties.
+[![CI](https://github.com/carlocaprini/preview/actions/workflows/ci.yml/badge.svg)](https://github.com/carlocaprini/preview/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-087c91.svg)](LICENSE)
+[![Node.js 22.18+](https://img.shields.io/badge/node-%3E%3D22.18-087c91.svg)](package.json)
 
-[See Preview in action](https://preview.carlocaprini.com/) · [Self-hosting guide](docs/self-hosting.md) · [Fork this repository](https://github.com/carlocaprini/preview/fork)
+[See Preview in action](https://preview.carlocaprini.com/) · [Self-hosting guide](docs/self-hosting.md) · [MCP guide](docs/mcp.md) · [Documentation](#documentation)
 
-> **Status:** In personal production use with publicly available source code. This is a reference implementation and case study, not a supported SaaS product. There is no support SLA, compatibility promise, or public roadmap.
+</div>
+
+Preview is a personal, single-owner tool for sharing interactive reports, prototypes and other HTML deliverables without deploying a separate website for each one. The source is public for people interested in how it works or running an independent instance.
+
+> **Project status:** Used in personal production. Preview is a reference implementation, not a hosted service for third parties. There is no support SLA, compatibility promise or public roadmap.
 
 ![Synthetic owner library showing Active Docs with engagement metrics and Internal Docs with an update date](docs/assets/owner-library-synthetic.svg)
 
-The owner library lists documents with a usable share link under **Active Docs**. Documents with no links or only expired or revoked links appear under **Internal Docs**, with their title and update date. The illustration uses synthetic data.
+*The owner library, illustrated with synthetic data. Active Docs have a usable share link; Internal Docs have no links or only expired or revoked links.*
 
-## What it does
+## What Preview does
 
-- Publishes isolated, interactive HTML packages without redeploying the Worker.
-- Creates stable bearer links that can expire or be revoked.
-- Keeps only the latest HTML version durably, with a bounded grace period for
-  already-open viewers.
-- Optionally attaches a PDF companion to the current HTML version.
-- Manages HTML publications, share links, aggregate analytics and optional PDF companions in the owner interface or through an authenticated MCP server for AI clients and agents.
-- Counts meaningful displayed views, bounded visible time, and completed PDF
-  deliveries as daily aggregates—never as identified or unique readers.
+1. **Publish** an interactive HTML file or package and update it without redeploying the Worker.
+2. **Share** using independently labelled bearer links that can expire or be revoked. Existing links keep working when the HTML is updated. Optionally attach a PDF companion.
+3. **Understand** aggregate displayed views, bounded visible time and completed PDF deliveries. These are not identified or unique readers, proof of reading or evidence of forwarding.
 
-## Architecture at a glance
+Manage publications and links through the owner interface or an authenticated MCP server. Only the latest HTML version is kept durably, with a bounded grace period for already-open viewers. After an HTML update, a retained PDF must be confirmed for the new version or replaced before recipients can access it.
+
+## Work with an agent
+
+The authenticated [Model Context Protocol integration](docs/mcp.md) lets compatible clients and agents publish and update content, manage share links and PDF companions, and inspect aggregate analytics. MCP is an owner interface; opening a shared link does not grant MCP access. The guide covers setup, credentials and file transfer.
+
+## Architecture and security boundaries
 
 ```mermaid
 flowchart LR
@@ -37,44 +46,15 @@ flowchart LR
   Content --> D1
 ```
 
-One Worker serves two explicit origins. The application origin owns the public
-shell, owner UI, API, MCP endpoint, and authentication. The content origin
-serves uploaded HTML and local assets from D1 inside a sandboxed iframe. The
-Worker rejects unknown hosts; `workers.dev` and preview URLs are disabled in
-the production configuration.
+One Worker serves two explicit origins. The application origin owns the public shell, owner UI, API, MCP endpoint and authentication. The content origin serves uploaded HTML and assets from D1 inside a sandboxed iframe. The Worker rejects unknown hosts; `workers.dev` and preview URLs are disabled in production configuration.
 
-Owner sessions use a signed, host-only cookie and exact-origin mutation checks.
-MCP uses an independent Bearer token. Public share URLs are bearer capabilities:
-anyone who has a valid URL can use it until it expires or is revoked.
+Owner sessions use a signed, host-only cookie and exact-origin mutation checks. MCP uses an independent Bearer token. A share URL is a bearer capability: anyone holding a valid URL can use it until expiry or revocation. See [architecture and security boundaries](docs/architecture.md) and the [security policy](SECURITY.md).
 
-## Deliberate boundaries
+## Self-hosting
 
-Preview is not:
+Follow the [Cloudflare self-hosting guide](docs/self-hosting.md) to fork and configure an independent personal installation. It requires a Cloudflare account, a D1 database, two hostnames and private secrets; it is not a one-click installer. Independent forks must replace Carlo Caprini's name, domains, credentials, production identifiers and personal-site attribution, and must not imply affiliation or endorsement.
 
-- a SaaS or multi-user document platform;
-- a turnkey installer or one-click Cloudflare template;
-- a public directory of shared content;
-- a reader-identification, forwarding-detection, or profiling system;
-- a supported product with an SLA or guaranteed roadmap.
-
-The optional PDF companion is capped at 10 MiB. Automated tests cover its
-lifecycle and streaming behavior with the repository's SQLite D1 adapter, but
-the near-cap path has not completed an isolated remote Cloudflare probe. Free
-tier eligibility also depends on current account-wide Cloudflare limits and is
-not guaranteed.
-
-## Documentation
-
-- [Architecture and security boundaries](docs/architecture.md)
-- [Operations, deployment, backup, and limits](docs/operations.md)
-- [MCP publishing and transfer lifecycle](docs/mcp.md)
-- [Minimal Cloudflare self-hosting guide](docs/self-hosting.md)
-- [Historical product discovery](docs/product-definition.md)
-- [Third-party notices](THIRD_PARTY_NOTICES.md)
-
-The detailed security, contribution, support, and privacy guides
-are tracked as separate public-release packages so each can be reviewed against
-the behavior it describes.
+The pinned Cloudflare `cf` CLI is beta; commands and generated build output may change before a stable release. Free-tier eligibility depends on current account-wide Cloudflare limits and is not guaranteed.
 
 ## Local development and verification
 
@@ -87,37 +67,27 @@ npm run test:e2e
 npx cf deploy --dry-run
 ```
 
-Use `npm run dev` for local Worker development. The pinned Cloudflare `cf` CLI
-is beta, so its commands and generated build output may change before a stable
-release.
+Use `npm run dev` for local Worker development. Pull requests run type checks, tests, a production build, dependency audit and responsive Chromium acceptance tests without production credentials or deployment. A push to `main` can run the production deployment workflow, which repeats the gates, applies D1 migrations, deploys and probes production security boundaries.
 
-Pull requests run type checks, unit and integration tests, a production build,
-dependency audit, and responsive Chromium acceptance tests without production
-credentials or deployment. A push to `main` is the only repository event that
-can run the production deployment workflow; it repeats the gates, applies D1
-migrations, deploys, and probes production security boundaries.
+## Project boundaries
 
-## Project approach
+Preview is not a multi-user SaaS, a public directory, a reader-identification or profiling system, or a supported product with a guaranteed roadmap. The optional PDF companion is capped at 10 MiB. Automated tests cover its lifecycle and streaming with the repository's SQLite D1 adapter, but the near-cap path has not completed an isolated remote Cloudflare probe.
 
-Preview was developed specification-first with AI-assisted implementation and
-review. Product decisions, deployment authority, and final ownership remain
-human responsibilities.
+Preview was developed specification-first with AI-assisted implementation and review. Product decisions, deployment authority and final ownership remain human responsibilities.
 
-## License and independent forks
+## Documentation
 
-Repository-owned code and documentation are available under the [MIT
-License](LICENSE). Third-party components retain their own terms; copied
-browser-delivered code is documented in [Third-party
-notices](THIRD_PARTY_NOTICES.md).
-
-Independent forks must replace Carlo Caprini's name, domains, credentials,
-production identifiers, and personal-site attribution. A fork must not imply
-affiliation with or endorsement by Carlo Caprini.
+- [Architecture and security boundaries](docs/architecture.md)
+- [Operations, deployment, backup and limits](docs/operations.md)
+- [MCP publishing and transfer lifecycle](docs/mcp.md)
+- [Cloudflare self-hosting guide](docs/self-hosting.md)
+- [Historical product discovery](docs/product-definition.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Contributing and support
 
-Read the [contribution guide](CONTRIBUTING.md) and [support policy](SUPPORT.md)
-before opening an issue or pull request. Issues and contributions are considered
-on a best-effort basis without an SLA, compatibility guarantee, or public
-roadmap. Report vulnerabilities only through the private process described in
-the [security policy](SECURITY.md).
+Read the [contribution guide](CONTRIBUTING.md) and [support policy](SUPPORT.md) before opening an issue or pull request. Contributions are considered on a best-effort basis without an SLA or compatibility guarantee. Report vulnerabilities through the private process in the [security policy](SECURITY.md).
+
+## License
+
+Repository-owned code and documentation are available under the [MIT License](LICENSE). Third-party components retain their own terms; copied browser-delivered code is documented in [third-party notices](THIRD_PARTY_NOTICES.md).
