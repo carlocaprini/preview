@@ -1,0 +1,52 @@
+name: Prepare version
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: prepare-version
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+          cache: npm
+      - run: npm ci
+      - name: Check that main has not advanced
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          test "$current" = "$GITHUB_SHA" || { echo 'Main changed; run Prepare version again.'; exit 1; }
+      - name: Prepare version pull request
+        id: changesets
+        uses: changesets/action@v1
+        with:
+          version: npm run version:prepare
+          title: Release Preview
+          commit: 'chore: prepare version'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Return updated release to draft
+        if: steps.changesets.outputs.pullRequestNumber != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.changesets.outputs.pullRequestNumber }}
+        run: |
+          draft=$(gh pr view "$PR" --json isDraft --jq .isDraft)
+          if [ "$draft" = false ]; then gh pr ready "$PR" --undo; fi
+          echo "Version PR: https://github.com/$GITHUB_REPOSITORY/pull/$PR" >> "$GITHUB_STEP_SUMMARY"

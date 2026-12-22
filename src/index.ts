@@ -18,7 +18,7 @@ import {
 import { appHeaders, applyHeaders, contentHeaders } from "./security/headers.ts";
 import { classifyHost } from "./security/hosts.ts";
 import type { PreviewEnv, PreviewExecutionContext } from "./types.ts";
-import { aboutPage, adminPage, homePage, loginPage, privacyPage, unavailablePage, viewerPage } from "./ui/pages.ts";
+import { aboutPage, adminPage, homePage, loginPage, privacyPage, unavailablePage, viewerPage, whatsNewPage } from "./ui/pages.ts";
 import { D1ViewerRepository } from "./data/viewer.ts";
 import { D1AssetStore } from "./data/assets.ts";
 import { ViewerService } from "./services/viewer.ts";
@@ -52,6 +52,10 @@ async function routeApp(request: Request, env: PreviewEnv, ctx: PreviewExecution
 
   if (request.method === "GET" && url.pathname === "/") {
     return applyHeaders(html(homePage(appOrigin, publicIndexing)), appHeaders(env, { indexable: publicIndexing }));
+  }
+
+  if (request.method === "GET" && (url.pathname === "/whats-new" || url.pathname === "/whats-new/")) {
+    return applyHeaders(html(whatsNewPage()), appHeaders(env));
   }
 
   if (request.method === "GET" && url.pathname === "/about") {
