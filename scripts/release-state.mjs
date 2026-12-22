@@ -13,8 +13,12 @@ if (!pr?.merged || pr.base?.ref !== 'main' || pr.head?.ref !== 'changeset-releas
     pr.head?.repo?.full_name !== env.GITHUB_REPOSITORY || pr.merged_by?.login !== env.GITHUB_REPOSITORY_OWNER ||
     !/^[a-f0-9]{40}$/.test(sha ?? '') ||
     !/^\d+\.\d+\.\d+$/.test(version)) fail('Expected a merged internal version PR.');
-if (gh('api', `repos/${env.GITHUB_REPOSITORY}/git/ref/heads/main`, '--jq', '.object.sha') !== sha)
-  fail('Main has moved since this version was merged. Inspect the release state before retrying.');
+function verifyMain(allowHistorical = false) {
+  const main = gh('api', `repos/${env.GITHUB_REPOSITORY}/git/ref/heads/main`, '--jq', '.object.sha');
+  if (main === sha) return;
+  if (!allowHistorical || api(`compare/${sha}...${main}`).status !== 'ahead')
+    fail('Main has moved since this version was merged. Inspect the release state before retrying.');
+}
 const marker = `preview-release-intent ${sha}`;
 const comments = () => JSON.parse(gh('api', '--paginate', '--slurp', `repos/${env.GITHUB_REPOSITORY}/issues/${pr.number}/comments?per_page=100`)).flat();
 const hasIntent = () => comments().some((comment) => comment.body === marker && comment.user?.login === 'github-actions[bot]');
@@ -45,7 +49,9 @@ switch (process.argv[2]) {
   case 'preflight': {
     const tagExists = tagCheck();
     let action = 'upload';
-    if (hasIntent()) {
+    const attempted = hasIntent();
+    verifyMain(attempted);
+    if (attempted) {
       if (!await activeIsCandidate()) fail('An upload was attempted but is not confirmed active. Inspect Cloudflare before retrying.');
       action = 'verify';
     } else if (tagExists) fail('The version tag exists without an upload record. Inspect the release before continuing.');
@@ -53,14 +59,19 @@ switch (process.argv[2]) {
     break;
   }
   case 'intent':
+    verifyMain();
     if (hasIntent()) fail('Upload was already attempted; inspect the run.');
     gh('api', '--method', 'POST', `repos/${env.GITHUB_REPOSITORY}/issues/${pr.number}/comments`, '-f', `body=${marker}`);
     if (!hasIntent()) fail('Could not confirm the upload marker.');
     break;
   case 'active':
+    verifyMain(true);
+    if (!hasIntent()) fail('Missing upload record.');
     if (!await activeIsCandidate()) fail('The deployed Worker does not match this release.');
     break;
   case 'record': {
+    verifyMain(true);
+    if (!hasIntent()) fail('Missing upload record.');
     if (!await activeIsCandidate()) fail('The deployed Worker changed before the release record.');
     const tag = `v${version}`;
     const sections = readFileSync('CHANGELOG.md', 'utf8').replaceAll('\r\n', '\n').split(/^## /m).slice(1);

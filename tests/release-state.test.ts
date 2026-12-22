@@ -18,6 +18,7 @@ function preflight(overrides: Record<string, string> = {}) {
 const args = process.argv.join(' '), sha = 'a'.repeat(40);
 if (args.includes('git/ref/heads/main')) console.log(process.env.MAIN_MOVED ? 'b'.repeat(40) : sha);
 else if (args.includes('git/matching-refs/tags/')) console.log(JSON.stringify(process.env.TAG_COLLISION ? [{ref:'refs/tags/v1.0.1',object:{type:'commit',sha:'b'.repeat(40)}}] : []));
+else if (args.includes('/compare/')) console.log(JSON.stringify({status:'ahead'}));
 else if (args.includes('/comments?')) console.log(JSON.stringify([process.env.HAS_INTENT ? [{body:'preview-release-intent '+sha,user:{login:'github-actions[bot]'}}] : []]));
 else process.exit(9);
 `, {mode:0o755});
@@ -36,6 +37,7 @@ describe("release recovery", () => {
   it("uploads a new candidate and completes a confirmed upload without reuploading", () => {
     expect(preflight().output).toBe("action=upload\n");
     expect(preflight({HAS_INTENT:"1"}).output).toBe("action=verify\n");
+    expect(preflight({HAS_INTENT:"1",MAIN_MOVED:"1"}).output).toBe("action=verify\n");
   });
   it("stops on an uncertain upload, a conflicting tag or an advanced main", () => {
     const cases: Record<string, string>[] = [{HAS_INTENT:"1",WRONG_ACTIVE:"1"},{TAG_COLLISION:"1"},{MAIN_MOVED:"1"}];
