@@ -32,6 +32,17 @@ jobs:
         run: |
           current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           test "$current" = "$GITHUB_SHA" || { echo 'Main changed; run Prepare version again.'; exit 1; }
+      - name: Protect manual changes on the version branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prs=$(gh pr list --base main --head changeset-release/main --state open --json number --jq '.[].number')
+          test "$(printf '%s\n' "$prs" | grep -c . || true)" -le 1 || { echo 'Multiple version PRs need reconciliation.'; exit 1; }
+          if [ -n "$prs" ]; then
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$prs/commits?per_page=100" |
+              jq -e 'flatten | all(.author.login == "github-actions[bot]")' >/dev/null ||
+              { echo 'Version branch contains manual commits. Reconcile them before regenerating.'; exit 1; }
+          fi
       - name: Prepare version pull request
         id: changesets
         uses: changesets/action@v1
