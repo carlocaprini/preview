@@ -85,6 +85,9 @@ switch (process.argv[2]) {
     if (existing) {
       if (existing.draft || !tagCheck() || existing.body?.trim() !== notes.trim()) fail('Existing release needs reconciliation.');
     } else gh('release', 'create', tag, '--target', sha, '--title', tag, '--notes-file', `${env.RUNNER_TEMP}/preview-release-notes.md`);
+    const published = api(`releases/tags/${tag}`);
+    if (!tagCheck() || published.draft || published.tag_name !== tag || published.body?.trim() !== notes.trim())
+      fail('Release or tag could not be verified after creation.');
     appendFileSync(env.GITHUB_STEP_SUMMARY, `Published ${tag}: https://github.com/${env.GITHUB_REPOSITORY}/releases/tag/${tag}\n`);
     break;
   }
