@@ -10,7 +10,8 @@ const fail = (message) => { throw new Error(message); };
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' }).trim();
 const api = (path) => JSON.parse(gh('api', `repos/${env.GITHUB_REPOSITORY}/${path}`));
 if (!pr?.merged || pr.base?.ref !== 'main' || pr.head?.ref !== 'changeset-release/main' ||
-    pr.head?.repo?.full_name !== env.GITHUB_REPOSITORY || !/^[a-f0-9]{40}$/.test(sha ?? '') ||
+    pr.head?.repo?.full_name !== env.GITHUB_REPOSITORY || pr.merged_by?.login !== env.GITHUB_REPOSITORY_OWNER ||
+    !/^[a-f0-9]{40}$/.test(sha ?? '') ||
     !/^\d+\.\d+\.\d+$/.test(version)) fail('Expected a merged internal version PR.');
 if (gh('api', `repos/${env.GITHUB_REPOSITORY}/git/ref/heads/main`, '--jq', '.object.sha') !== sha)
   fail('Main has moved since this version was merged. Inspect the release state before retrying.');

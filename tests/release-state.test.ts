@@ -13,7 +13,7 @@ function preflight(overrides: Record<string, string> = {}) {
   const sha = "a".repeat(40);
   writeFileSync(join(dir, "package.json"), '{"version":"1.0.1"}');
   writeFileSync(join(dir, "event.json"), JSON.stringify({pull_request:{number:7, merged:true,
-    merge_commit_sha:sha, base:{ref:"main"}, head:{ref:"changeset-release/main",repo:{full_name:"example/preview"}}}}));
+    merge_commit_sha:sha, merged_by:{login:"example"}, base:{ref:"main"}, head:{ref:"changeset-release/main",repo:{full_name:"example/preview"}}}}));
   writeFileSync(join(dir, "gh"), `#!/usr/bin/env node
 const args = process.argv.join(' '), sha = 'a'.repeat(40);
 if (args.includes('git/ref/heads/main')) console.log(process.env.MAIN_MOVED ? 'b'.repeat(40) : sha);
@@ -26,7 +26,7 @@ else process.exit(9);
   writeFileSync(output, "");
   const result = spawnSync(process.execPath, ["--import", join(dir, "provider.mjs"), resolve("scripts/release-state.mjs"), "preflight"], {
     cwd:dir, encoding:"utf8", env:{...process.env,...overrides, PATH:dir + ":" + process.env.PATH,
-      GITHUB_REPOSITORY:"example/preview", GITHUB_EVENT_PATH:join(dir,"event.json"), GITHUB_OUTPUT:output,
+      GITHUB_REPOSITORY:"example/preview", GITHUB_REPOSITORY_OWNER:"example", GITHUB_EVENT_PATH:join(dir,"event.json"), GITHUB_OUTPUT:output,
       CLOUDFLARE_ACCOUNT_ID:"fixture", CLOUDFLARE_API_TOKEN:"fixture"},
   });
   return {result, output:readFileSync(output, "utf8")};
