@@ -35,6 +35,9 @@ test("homepage separates the live product journey from external referrals", asyn
   await page.keyboard.press("Tab");
   await expect(header.getByRole("link", { name: "About" })).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(header.getByRole("link", { name: "What's new" })).toBeFocused();
+  await expect(header.getByRole("link", { name: "What's new" })).toHaveAttribute("href", "/whats-new/");
+  await page.keyboard.press("Tab");
   await expect(source).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Explore work" })).toBeFocused();
