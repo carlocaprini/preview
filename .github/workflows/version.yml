@@ -37,6 +37,7 @@ jobs:
         uses: changesets/action@v1
         with:
           version: npm run version:prepare
+          prDraft: always
           title: Release Preview
           commit: 'chore: prepare version'
         env:
