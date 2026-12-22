@@ -1,6 +1,5 @@
 import { siteReferralUrl, type PublicSitePage } from "../domain/site-links.ts";
-import changelog from "../../CHANGELOG.md?raw";
-import packageJson from "../../package.json?raw";
+import { releaseChangelog, releaseVersion } from "../release-data.ts";
 
 function escapeHtml(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -101,8 +100,8 @@ export function productNotes(source: string, version: string): string[] {
 }
 
 export function whatsNewPage(): string {
-  const version: string = JSON.parse(packageJson).version;
-  const notes = productNotes(changelog, version);
+  const version = releaseVersion;
+  const notes = productNotes(releaseChangelog, version);
   const content = notes.length
     ? `<ul>${notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul>`
     : "<p>No product updates were announced for this version.</p>";

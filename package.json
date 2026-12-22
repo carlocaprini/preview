@@ -16,7 +16,7 @@
     "test:e2e:server": "tsx scripts/e2e-server.ts",
     "test:e2e": "playwright test",
     "check": "npm run typecheck && npm test && npm run build",
-    "version:prepare": "changeset version && npm install --package-lock-only --ignore-scripts --no-audit --no-fund"
+    "version:prepare": "changeset version && npm install --package-lock-only --ignore-scripts --no-audit --no-fund && node scripts/generate-release-data.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.3.1",
