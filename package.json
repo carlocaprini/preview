@@ -15,7 +15,8 @@
     "test:watch": "vitest --config vitest.config.ts",
     "test:e2e:server": "tsx scripts/e2e-server.ts",
     "test:e2e": "playwright test",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "version:prepare": "changeset version && npm install --package-lock-only --ignore-scripts --no-audit --no-fund && node scripts/generate-release-data.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.3.1",
@@ -25,6 +26,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.1.0",
     "@cloudflare/vite-plugin": "2.0.0-beta.v.5",
     "@cloudflare/workers-types": "5.20261026.1",
     "@modelcontextprotocol/client": "2.3.1",
