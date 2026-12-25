@@ -20,7 +20,8 @@ const args = process.argv.join(' '), sha = 'a'.repeat(40), fs = require('node:fs
 const state = process.env.FIXTURE_DIR + '/release.json';
 if (args.includes('git/ref/heads/main')) console.log(process.env.MAIN_MOVED ? 'b'.repeat(40) : sha);
 else if (args.includes('git/matching-refs/tags/')) console.log(JSON.stringify(process.env.TAG_COLLISION || fs.existsSync(state) ? [{ref:'refs/tags/v1.0.1',object:{type:'commit',sha:process.env.TAG_COLLISION ? 'b'.repeat(40) : sha}}] : []));
-else if (args.includes('/compare/')) console.log(JSON.stringify({status:'ahead'}));
+else if (args.includes('/compare/')) console.log(JSON.stringify({status:'ahead',files:JSON.parse(process.env.RECOVERY_FILES || '[]').map(filename => ({filename}))}));
+else if (args.includes('/pulls/7')) console.log(JSON.stringify({number:7, merged:true, merge_commit_sha:sha, merged_by:{login:'example'}, base:{ref:'main'}, head:{ref:'changeset-release/main',repo:{full_name:'example/preview'}}}));
 else if (args.includes('/comments?')) console.log(JSON.stringify([process.env.HAS_INTENT ? [{body:'preview-release-intent '+sha,user:{login:'github-actions[bot]'}}] : []]));
 else if (args.includes('/releases?')) console.log(JSON.stringify([fs.existsSync(state) ? [JSON.parse(fs.readFileSync(state))] : []]));
 else if (args.includes('/releases/tags/')) console.log(fs.readFileSync(state, 'utf8'));
@@ -54,5 +55,12 @@ describe("release recovery", () => {
   it("creates and reads back the tag and release for a confirmed upload", () => {
     const {result} = preflight({HAS_INTENT:"1"}, "record");
     expect(result.status, result.stderr).toBe(0);
+  });
+
+  it("allows a manual recovery after release-only fixes but rejects product changes", () => {
+    const recovery = { MAIN_MOVED:"1", GITHUB_EVENT_NAME:"workflow_dispatch", RELEASE_PR_NUMBER:"7", RELEASE_SHA:"a".repeat(40) };
+    expect(preflight({...recovery, RECOVERY_FILES:JSON.stringify([".github/workflows/release.yml"])}).output).toBe("action=upload\n");
+    expect(preflight({...recovery, RECOVERY_FILES:JSON.stringify(["src/index.ts"])}).result.status).not.toBe(0);
+    expect(preflight({...recovery, RELEASE_SHA:"b".repeat(40)}).result.status).not.toBe(0);
   });
 });

@@ -1,8 +1,8 @@
 name: Publish version
 on:
-  pull_request:
-    types: [closed]
+  push:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: write
   pull-requests: write
@@ -10,13 +10,32 @@ concurrency:
   group: production
   cancel-in-progress: false
 jobs:
+  select:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      release_sha: ${{ steps.select.outputs.release_sha }}
+      release_pr: ${{ steps.select.outputs.release_pr }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the merged version PR
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/select-release.mjs
   publish:
-    if: github.event.pull_request.merged == true && github.event.pull_request.head.ref == 'changeset-release/main' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: select
+    if: needs.select.outputs.release_sha != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
+    defaults:
+      run:
+        working-directory: candidate
     env:
       GH_TOKEN: ${{ github.token }}
+      RELEASE_SHA: ${{ needs.select.outputs.release_sha }}
+      RELEASE_PR_NUMBER: ${{ needs.select.outputs.release_pr }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_D1_DATABASE_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
@@ -27,13 +46,16 @@ jobs:
       CONTENT_ORIGIN: https://content.preview.carlocaprini.com
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.select.outputs.release_sha }}
+          path: candidate
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22.18.0
           cache: npm
+          cache-dependency-path: candidate/package-lock.json
       - run: npm ci
       - run: node scripts/validate-deploy-env.mjs
       - run: npm audit --audit-level=high
@@ -43,7 +65,7 @@ jobs:
       - run: npx cf user tokens verify
       - name: Check release state
         id: state
-        run: node scripts/release-state.mjs preflight
+        run: node ../scripts/release-state.mjs preflight
       - name: Apply D1 migrations
         if: steps.state.outputs.action == 'upload'
         run: npx cf d1 migrations apply "$CLOUDFLARE_D1_DATABASE_ID" --dir migrations
@@ -58,21 +80,19 @@ jobs:
           '
       - name: Record upload intent
         if: steps.state.outputs.action == 'upload'
-        run: node scripts/release-state.mjs intent
+        run: node ../scripts/release-state.mjs intent
       - name: Deploy reviewed version
         if: steps.state.outputs.action == 'upload'
-        env:
-          RELEASE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: npx cf deploy --message "preview-release $RELEASE_SHA" --secrets-file "$RUNNER_TEMP/preview-worker-secrets.json"
       - name: Remove temporary Worker secrets
         if: always()
         run: rm -f "$RUNNER_TEMP/preview-worker-secrets.json"
       - name: Verify active Worker and production boundaries
         run: |
-          node scripts/release-state.mjs active
+          node ../scripts/release-state.mjs active
           node scripts/verify-production.mjs
       - name: Create tag and release
-        run: node scripts/release-state.mjs record
+        run: node ../scripts/release-state.mjs record
       - name: Recovery guidance
         if: failure()
         run: echo 'Inspect the failed step. If an upload was attempted but the active version is unclear, inspect Cloudflare before retrying. Never re-upload blindly.' >> "$GITHUB_STEP_SUMMARY"

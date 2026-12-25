@@ -3,12 +3,14 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 
 const env = process.env;
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
-const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
-const pr = event.pull_request;
-const sha = pr?.merge_commit_sha;
 const fail = (message) => { throw new Error(message); };
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' }).trim();
 const api = (path) => JSON.parse(gh('api', `repos/${env.GITHUB_REPOSITORY}/${path}`));
+const pr = env.RELEASE_PR_NUMBER
+  ? (/^[1-9]\d*$/.test(env.RELEASE_PR_NUMBER) ? api(`pulls/${env.RELEASE_PR_NUMBER}`) : fail('Invalid release PR number.'))
+  : JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')).pull_request;
+const sha = pr?.merge_commit_sha;
+if (env.RELEASE_SHA && env.RELEASE_SHA !== sha) fail('Release commit does not match the selected PR.');
 if (!pr?.merged || pr.base?.ref !== 'main' || pr.head?.ref !== 'changeset-release/main' ||
     pr.head?.repo?.full_name !== env.GITHUB_REPOSITORY || pr.merged_by?.login !== env.GITHUB_REPOSITORY_OWNER ||
     !/^[a-f0-9]{40}$/.test(sha ?? '') ||
@@ -16,7 +18,16 @@ if (!pr?.merged || pr.base?.ref !== 'main' || pr.head?.ref !== 'changeset-releas
 function verifyMain(allowHistorical = false) {
   const main = gh('api', `repos/${env.GITHUB_REPOSITORY}/git/ref/heads/main`, '--jq', '.object.sha');
   if (main === sha) return;
-  if (!allowHistorical || api(`compare/${sha}...${main}`).status !== 'ahead')
+  const comparison = api(`compare/${sha}...${main}`);
+  const recoveryFiles = new Set([
+    '.github/workflows/release.yml', 'scripts/select-release.mjs',
+    'scripts/release-state.mjs', 'tests/release-state.test.ts',
+    'tests/select-release.test.ts', 'docs/releases.md',
+  ]);
+  const recoveryOnly = env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+    Array.isArray(comparison.files) && comparison.files.length > 0 && comparison.files.length < 300 &&
+    comparison.files.every((file) => recoveryFiles.has(file.filename));
+  if (comparison.status !== 'ahead' || (!allowHistorical && !recoveryOnly))
     fail('Main has moved since this version was merged. Inspect the release state before retrying.');
 }
 const marker = `preview-release-intent ${sha}`;
