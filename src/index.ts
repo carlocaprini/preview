@@ -14,7 +14,9 @@ import {
   authenticateOwner,
   isSameOriginMutation,
   parseOwnerPreviewToken,
+  rateLimitKey,
 } from "./security/auth.ts";
+import { consumeLimit, cleanupSecurityState } from "./security/rate-limit.ts";
 import { appHeaders, applyHeaders, contentHeaders } from "./security/headers.ts";
 import { classifyHost } from "./security/hosts.ts";
 import type { PreviewEnv, PreviewExecutionContext } from "./types.ts";
@@ -119,6 +121,12 @@ async function routeApp(request: Request, env: PreviewEnv, ctx: PreviewExecution
   if (url.pathname.startsWith("/api/auth/")) {
     const response = await routeAuthApi(request, env);
     return applyHeaders(response ?? apiError("not_found", "Not found", 404), appHeaders(env));
+  }
+
+  if ((url.pathname === "/mcp" || url.pathname.startsWith("/api/mcp/") || url.pathname.startsWith("/api/admin/uploads/")) && request.headers.has("authorization")) {
+    if (!(await consumeLimit(env.DB, await rateLimitKey(request, env, "mcp"), 600, 300))) {
+      return applyHeaders(apiError("rate_limited", "Try again later", 429), appHeaders(env));
+    }
   }
 
   if (url.pathname.startsWith("/api/mcp/")) {
@@ -242,7 +250,7 @@ export async function handleRequest(
       structuredLog("info", "host_rejected", request);
       return apiError("host_not_allowed", "Not found", 404);
     }
-    return host === "content" ? routeContent(request, env) : routeApp(request, env, ctx);
+    return await (host === "content" ? routeContent(request, env) : routeApp(request, env, ctx));
   } catch (error) {
     structuredLog("error", "request_failed", request, error instanceof Error ? error.name : "unknown");
     return apiError("internal_error", "Internal server error", 500);
@@ -259,6 +267,7 @@ export default {
       Promise.all([
         new D1PublishingRepository(env.DB).cleanup(scheduledAt),
         new D1PdfRepository(env.DB).cleanup(scheduledAt),
+        cleanupSecurityState(env.DB, scheduledAt),
       ]).then(() => undefined),
     );
   },

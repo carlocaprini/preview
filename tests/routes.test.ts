@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleRequest } from "../src/index.ts";
 import { OWNER_SESSION_COOKIE } from "../src/security/auth.ts";
+import { SqliteD1 } from "./support/sqlite-d1.ts";
 import type { PreviewEnv, PreviewExecutionContext } from "../src/types.ts";
 
 const env = {
+  DB: new SqliteD1() as unknown as D1Database,
   OWNER_PASSWORD: "test-owner-password-with-enough-entropy",
   MCP_BEARER_TOKEN: "test-mcp-bearer-token-with-enough-entropy",
   SHARE_SIGNING_KEY: "test-signing-key-with-enough-entropy",
@@ -102,10 +104,10 @@ describe("origin and authentication routing", () => {
     expect(response.status).toBe(200);
     const body = await response.text();
     expect(body).toContain('name="robots" content="noindex,nofollow,noarchive"');
-    expect(body).toContain("for up to 24 hours");
+    expect(body).toContain("Receipts expire after 24 hours");
     expect(body).toContain("no automatic time-based deletion");
     expect(body).toContain("Readers do not receive an identity cookie");
-    expect(body).toContain("Last updated: 6 November 2026");
+    expect(body).toContain("Last updated: 25 December 2026");
     expect(anchorHref(body, "About")).toBe("/about/");
     expectPublicAttribution(anchorHref(body, "contact route on Carlo’s site"), "/", "privacy", "#contact");
     expect(body).not.toContain("github.com/carlocaprini/preview");

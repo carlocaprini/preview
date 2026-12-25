@@ -48,6 +48,7 @@ class SqliteD1 {
       "0004_d1_asset_storage.sql",
       "0005_latest_only_retention.sql",
       "0006_pdf_companion.sql",
+      "0007_security_state.sql",
     ]) {
       const path = fileURLToPath(new URL(`../migrations/${name}`, import.meta.url));
       this.raw.exec(readFileSync(path, "utf8"));
@@ -382,6 +383,9 @@ describe("public and owner viewing", () => {
       active_visible_ms: number;
     };
     expect(aggregate).toEqual({ meaningful_views: 1, active_visible_ms: 15_000 });
+    expect(database.raw.prepare("SELECT COUNT(*) AS count FROM measurement_receipt").get()).toEqual({ count: 2 });
+    database.raw.prepare("UPDATE security_rate_limit SET count = 2000 WHERE bucket LIKE 'measurement:%'").run();
+    expect(await (await measure("33333333-3333-4333-8333-333333333333", "view")).json()).toEqual({ recorded: false });
     expect(database.raw.prepare("SELECT COUNT(*) AS count FROM measurement_receipt").get()).toEqual({ count: 2 });
   });
 
