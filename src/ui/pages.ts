@@ -1,4 +1,5 @@
 import { siteReferralUrl, type PublicSitePage } from "../domain/site-links.ts";
+import { releaseChangelog, releaseVersion } from "../release-data.ts";
 
 function escapeHtml(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -54,7 +55,7 @@ function header(homeHref: string, options: HeaderOptions = {}): string {
   const action = options.owner
     ? '<button class="text-button" type="button" data-action="logout">Log out</button>'
     : options.publicPage
-      ? `<nav class="public-nav" aria-label="Preview information"><a href="/about/"${options.publicPage === "about" ? ' aria-current="page"' : ""}>About</a></nav>`
+      ? `<nav class="public-nav" aria-label="Preview information"><a href="/about/"${options.publicPage === "about" ? ' aria-current="page"' : ""}>About</a>&nbsp;&nbsp;<a href="/whats-new/">What's new</a></nav>`
       : "";
   return `<header class="top"><a class="mark" href="${escapeHtml(homeHref)}">Preview</a>${action}</header>`;
 }
@@ -100,6 +101,24 @@ export function homePage(appOrigin = "https://preview.carlocaprini.com", indexab
     imageAlt: "Preview: interactive work shared with controlled links.",
     indexable,
   });
+}
+
+export function productNotes(source: string, version: string): string[] {
+  const sections = source.replaceAll("\r\n", "\n").split(/^## /m).slice(1);
+  const matching = sections.filter((section) => section.split("\n", 1)[0]?.trim() === version);
+  if (matching.length !== 1) return [];
+  return Array.from(matching[0]!.matchAll(/<!-- novita -->([\s\S]*?)<!-- \/novita -->/g), (match) =>
+    (match[1] ?? "").trim().replace(/\s+/g, " "),
+  ).filter(Boolean);
+}
+
+export function whatsNewPage(): string {
+  const version = releaseVersion;
+  const notes = productNotes(releaseChangelog, version);
+  const content = notes.length
+    ? `<ul>${notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("")}</ul>`
+    : "<p>No product updates were announced for this version.</p>";
+  return document("What's new — Preview", `<div class="page">${header("/", { publicPage: "home" })}<main class="info-main"><section class="info-hero"><span class="eyebrow">Preview</span><h1>What's new</h1><p>Version ${escapeHtml(version)}</p></section><section class="info-note">${content}</section><footer class="info-footer"><a class="text-link" href="/">Back to Preview</a></footer></main></div>`);
 }
 
 export function aboutPage(appOrigin = "https://preview.carlocaprini.com", indexable = true): string {
