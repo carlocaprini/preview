@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("homepage separates the live product journey from external referrals", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle("Preview — Interactive work, shared simply");
+  await expect(page).toHaveTitle("Preview: Interactive work, shared simply");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "index,follow");
   const description = "Preview is how I share interactive reports, prototypes and experiments through links I can update, expire or revoke.";
   await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", description);
@@ -11,8 +11,8 @@ test("homepage separates the live product journey from external referrals", asyn
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/$/u);
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /\/assets\/preview-social\.png$/u);
   await expect(page.getByRole("heading", { name: "Keep the experience intact" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Manage it in the browser or through MCP" })).toBeVisible();
-  await expect(page.getByText("Publish and update HTML, manage expiring or revocable links, and inspect engagement from the owner interface or MCP-connected AI clients and agents.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Work with your agent." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Share on your terms" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Measure without guessing" })).toBeVisible();
   const header = page.locator("header.top");
   await expect(header.getByRole("link", { name: "Preview" })).toHaveAttribute("href", "/");
@@ -28,8 +28,8 @@ test("homepage separates the live product journey from external referrals", asyn
   await expect(source).toHaveAttribute("href", "https://github.com/carlocaprini/preview");
   await expect(source).toHaveAttribute("target", "_blank");
   await expect(source).toHaveAttribute("rel", "noopener noreferrer");
-  await expect(page.getByText("Fork the code and try your own copy. The setup guide is in the repository.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Privacy" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Read the self-hosting guide ↗" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("href", "/privacy/");
   await page.keyboard.press("Tab");
   await expect(header.getByRole("link", { name: "Preview" })).toBeFocused();
   await page.keyboard.press("Tab");
@@ -38,11 +38,7 @@ test("homepage separates the live product journey from external referrals", asyn
   await expect(header.getByRole("link", { name: "What's new" })).toBeFocused();
   await expect(header.getByRole("link", { name: "What's new" })).toHaveAttribute("href", "/whats-new/");
   await page.keyboard.press("Tab");
-  await expect(source).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "Explore work" })).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "Explore thinking" })).toBeFocused();
+  await expect(page.getByRole("link", { name: "How it works" })).toBeFocused();
   if ((page.viewportSize()?.width ?? 0) <= 640) {
     for (const name of ["Explore work", "Explore thinking"]) {
       const box = await page.getByRole("link", { name }).boundingBox();
@@ -64,7 +60,7 @@ test("homepage referral targets remain usable at 320px", async ({ page }) => {
 
 test("About Preview explains the project and its independent deployment boundary", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "About" }).click();
+  await page.getByRole("link", { name: "About", exact: true }).click();
   await expect(page).toHaveURL(/\/about\/$/u);
   await expect(page).toHaveTitle("About Preview — How it works and why it exists");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "index,follow");

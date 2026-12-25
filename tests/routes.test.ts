@@ -61,8 +61,8 @@ describe("origin and authentication routing", () => {
     const body = await response.text();
     expect(body).toContain("Some work is better explored than downloaded.");
     expect(body).toContain("Keep the experience intact");
-    expect(body).toContain("Manage it in the browser or through MCP");
-    expect(body).toContain("Publish and update HTML, manage expiring or revocable links, and inspect engagement from the owner interface or MCP-connected AI clients and agents.");
+    expect(body).toContain("Work with your agent.");
+    expect(body).toContain("A shared link does not grant MCP access.");
     expect(body).toContain("Measure without guessing");
     expectPublicAttribution(anchorHref(body, "Explore work"), "/work/", "home");
     expectPublicAttribution(anchorHref(body, "Explore thinking"), "/thinking/", "home");
@@ -72,8 +72,8 @@ describe("origin and authentication routing", () => {
     expect(body).not.toContain(liveExampleUrl);
     expect(anchorHref(body, "View on GitHub")).toBe("https://github.com/carlocaprini/preview");
     expect(body).toContain('target="_blank" rel="noopener noreferrer">View on GitHub</a>');
-    expect(body).toContain("Fork the code and try your own copy. The setup guide is in the repository.");
-    expect(body).not.toContain('href="/privacy/"');
+    expect(body).toContain("Read the self-hosting guide");
+    expect(body).toContain('href="/privacy/"');
     expect(body).not.toContain(">Carlo Caprini</a>");
     expect(body).toContain('name="robots" content="index,follow"');
     const description = "Preview is how I share interactive reports, prototypes and experiments through links I can update, expire or revoke.";
