@@ -111,7 +111,10 @@ export async function createOwnerSession(
     expiresAt: Math.floor(now.getTime() / 1000) + ttlSeconds,
     nonce: randomToken(),
   } satisfies OwnerSessionPayload);
-  return `${payload}.${await ownerSessionSignature(payload, env)}`;
+  const token = `${payload}.${await ownerSessionSignature(payload, env)}`;
+  const session = decodePayload<OwnerSessionPayload>(payload)!;
+  await env.DB.prepare("INSERT INTO owner_session (nonce, expires_at) VALUES (?, ?)").bind(session.nonce, session.expiresAt).run();
+  return token;
 }
 
 export function ownerSessionCookie(token: string, maxAge = OWNER_SESSION_TTL_SECONDS): string {
@@ -145,7 +148,25 @@ export async function authenticateOwner(
 
   const expectedSignature = await ownerSessionSignature(payloadValue, env);
   if (!(await timingSafeEqual(presentedSignature, expectedSignature))) return { authorized: false };
-  return { authorized: true, principal: "owner" };
+  const session = await env.DB.prepare("SELECT nonce FROM owner_session WHERE nonce = ? AND expires_at > ?")
+    .bind(payload.nonce, Math.floor(now.getTime() / 1000)).first();
+  return session ? { authorized: true, principal: "owner" } : { authorized: false };
+}
+
+export async function revokeOwnerSession(request: Request, env: PreviewEnv): Promise<void> {
+  const token = cookieValue(request, OWNER_SESSION_COOKIE);
+  if (!token) return;
+  const [encoded, signature, ...extra] = token.split(".");
+  if (!encoded || !signature || extra.length) return;
+  const payload = decodePayload<OwnerSessionPayload>(encoded);
+  if (!payload || payload.version !== 1 || typeof payload.nonce !== "string") return;
+  if (!(await timingSafeEqual(signature, await ownerSessionSignature(encoded, env)))) return;
+  await env.DB.prepare("DELETE FROM owner_session WHERE nonce = ?").bind(payload.nonce).run();
+}
+
+export async function rateLimitKey(request: Request, env: PreviewEnv, purpose: string): Promise<string> {
+  const ip = request.headers.get("cf-connecting-ip") ?? "missing";
+  return `${purpose}:${await hmac(env.SHARE_SIGNING_KEY, "preview-rate-limit-v1", ip)}`;
 }
 
 export async function authenticateMcp(request: Request, env: PreviewEnv): Promise<AuthResult> {

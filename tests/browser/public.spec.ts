@@ -123,10 +123,10 @@ test("privacy notice states aggregate measurement and retention boundaries", asy
   await page.goto("/privacy/");
   await expect(page).toHaveTitle("Privacy — Preview");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Small, aggregate signals—not reader profiles.");
-  await expect(page.getByText("for up to 24 hours", { exact: false })).toBeVisible();
+  await expect(page.getByText("Receipts expire after 24 hours", { exact: false })).toBeVisible();
   await expect(page.getByText("no automatic time-based deletion", { exact: false })).toBeVisible();
   await expect(page.getByText("Readers do not receive an identity cookie", { exact: false })).toBeVisible();
-  await expect(page.getByText("Last updated: 6 November 2026")).toBeVisible();
+  await expect(page.getByText("Last updated: 25 December 2026")).toBeVisible();
   await expect(page.locator("header.top").getByRole("link", { name: "About" })).toHaveAttribute("href", "/about/");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex,nofollow,noarchive");
   await expect(page.getByRole("link", { name: "contact route on Carlo’s site" })).toHaveAttribute(
