@@ -1,5 +1,11 @@
 # Preview changelog
 
+## 0.1.1
+
+### Patch Changes
+
+- 624d1f0: <!-- novita -->Improve session security and resilience of Preview's public endpoints.<!-- /novita -->
+
 ## 0.1.0
 
 ### Minor Changes
