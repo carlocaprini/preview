@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("homepage separates the live product journey from external referrals", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle("Preview — Interactive work, shared simply");
+  await expect(page).toHaveTitle("Preview: Interactive work, shared simply");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "index,follow");
   const description = "Preview is how I share interactive reports, prototypes and experiments through links I can update, expire or revoke.";
   await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", description);
