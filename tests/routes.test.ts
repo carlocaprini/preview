@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleRequest } from "../src/index.ts";
+import { homePage } from "../src/ui/pages.ts";
 import { OWNER_SESSION_COOKIE } from "../src/security/auth.ts";
 import { SqliteD1 } from "./support/sqlite-d1.ts";
 import type { PreviewEnv, PreviewExecutionContext } from "../src/types.ts";
@@ -87,6 +88,15 @@ describe("origin and authentication routing", () => {
     expect(body).toContain('property="og:image" content="https://app.test/assets/preview-social.png"');
     expect(response.headers.get("x-robots-tag")).toBeNull();
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("shows a configured example only for the matching application origin and share path", () => {
+    const example = { appOrigin: "https://app.test", shareUrl: "https://app.test/s/synthetic-example" };
+    expect(anchorHref(homePage("https://app.test", true, example), "See Preview in action")).toBe(example.shareUrl);
+    expect(homePage("https://other.test", true, example)).not.toContain("See Preview in action");
+    expect(homePage("https://app.test", true, { ...example, shareUrl: "https://other.test/s/synthetic-example" })).not.toContain("See Preview in action");
+    expect(homePage("https://app.test", true, { ...example, shareUrl: "https://app.test/other" })).not.toContain("See Preview in action");
+    expect(homePage("https://app.test")).not.toContain("See Preview in action");
   });
 
   it("serves an accurate noindex privacy notice without private identifiers", async () => {

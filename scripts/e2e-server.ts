@@ -169,6 +169,11 @@ createServer(async (request, response) => {
   if (url.pathname === "/admin" || /^\/admin\/contents\/[^/]+$/u.test(url.pathname)) {
     return send(response, adminPage(), "text/html; charset=utf-8");
   }
+  if (url.pathname === "/test/example-home") {
+    const shareUrl = url.searchParams.get("share");
+    if (!shareUrl || !URL.canParse(shareUrl)) return send(response, "Not found", "text/plain; charset=utf-8", 404);
+    return send(response, homePage(appOrigin, true, { appOrigin, shareUrl }), "text/html; charset=utf-8");
+  }
   if (url.pathname === "/") return send(response, homePage(appOrigin), "text/html; charset=utf-8");
   return send(response, "Not found", "text/plain; charset=utf-8", 404);
 }).listen(port, "127.0.0.1", () => console.log(`E2E server listening on http://127.0.0.1:${port}`));

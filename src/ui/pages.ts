@@ -28,10 +28,12 @@ const canonicalLiveExample = {
   shareUrl: "https://preview.carlocaprini.com/s/ELERLxWr81LqDeprOoh0eg.zSWIATN3U7rks3G_nmJkEw",
 } as const;
 
-function liveExampleFor(appOrigin: string): string | null {
+type LiveExample = { appOrigin: string; shareUrl: string };
+
+function liveExampleFor(appOrigin: string, example: LiveExample): string | null {
   const origin = new URL(appOrigin).origin;
-  const share = new URL(canonicalLiveExample.shareUrl);
-  if (origin !== canonicalLiveExample.appOrigin || share.origin !== origin || !share.pathname.startsWith("/s/")) return null;
+  const share = new URL(example.shareUrl);
+  if (origin !== example.appOrigin || share.origin !== origin || !share.pathname.startsWith("/s/")) return null;
   return share.toString();
 }
 
@@ -78,12 +80,12 @@ function document(title: string, body: string, metadata: PageMetadata = {}): str
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="${robots}">${description}${canonical}${social}${faviconLink}<title>${escapeHtml(title)}</title><style>${styles}${infoStyles}${homeStyles}</style></head><body>${body}</body></html>`;
 }
 
-export function homePage(appOrigin = "https://preview.carlocaprini.com", indexable = true): string {
+export function homePage(appOrigin = "https://preview.carlocaprini.com", indexable = true, example: LiveExample = canonicalLiveExample): string {
   const attribution = { page: "home" as const };
   const work = siteReferralUrl("/work/", attribution);
   const thinking = siteReferralUrl("/thinking/", attribution);
   const contact = siteReferralUrl("/#contact", attribution);
-  const liveExample = liveExampleFor(appOrigin);
+  const liveExample = liveExampleFor(appOrigin, example);
   const demoAction = liveExample ? `<a class="cta" href="${escapeHtml(liveExample)}">See Preview in action</a>` : "";
   return document("Preview — Share interactive HTML reports and demos", `<div class="page">${header("/", { publicPage: "home" })}<main class="home-main">
     <nav class="home-nav" aria-label="Explore Preview"><a href="#how-it-works">How it works</a><a href="#sharing">Sharing</a><a href="#analytics">Analytics</a><a href="#agents">MCP</a></nav>

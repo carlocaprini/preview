@@ -89,10 +89,15 @@ test("home presents the approved story and removes About navigation", async ({ p
 });
 
 test("the example runs through a genuine locally published share", async ({ page, context }) => {
+  expect((await context.request.get("/test/example-home?share=invalid")).status()).toBe(404);
   const response = await context.request.post("/test/live-example-fixtures");
   expect(response.status()).toBe(201);
   const fixture = (await response.json()) as { linkUrl: string };
-  await page.goto(fixture.linkUrl);
+  await page.goto(`/test/example-home?share=${encodeURIComponent(fixture.linkUrl)}`);
+  const action = page.getByRole("link", { name: "See Preview in action" });
+  await expect(action).toHaveAttribute("href", fixture.linkUrl);
+  await action.click();
+  await expect(page).toHaveURL(fixture.linkUrl);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex,nofollow,noarchive");
   const iframe = page.locator("iframe");
   await expect(iframe).toHaveAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-modals allow-popups");
