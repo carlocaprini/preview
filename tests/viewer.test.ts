@@ -1,3 +1,4 @@
+import { D1ViewerRepository } from "../src/data/viewer.ts";
 import { readFileSync } from "node:fs";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
@@ -49,6 +50,7 @@ class SqliteD1 {
       "0005_latest_only_retention.sql",
       "0006_pdf_companion.sql",
       "0007_security_state.sql",
+      "0008_sharing_preview.sql",
     ]) {
       const path = fileURLToPath(new URL(`../migrations/${name}`, import.meta.url));
       this.raw.exec(readFileSync(path, "utf8"));
@@ -202,6 +204,93 @@ describe("public and owner viewing", () => {
     return { context, pending };
   }
 
+  it("discloses only opted-in metadata for valid links and guards conflicting owner writes", async () => {
+    const first = await publish("Private title", "<h1>Synthetic</h1>");
+    const second = await publish("Other private title", "<h1>Other</h1>");
+    const a = await publishing.createShareLink({ contentId: first.contentId, label: "Label A", validForSeconds: null });
+    const b = await publishing.createShareLink({ contentId: first.contentId, label: "Label B", validForSeconds: null });
+    const other = await publishing.createShareLink({ contentId: second.contentId, label: "Other label", validForSeconds: null });
+    const beforeAnalytics = database.raw.prepare("SELECT COUNT(*) AS count FROM daily_aggregate").get();
+    const generic = await (await handleRequest(new Request(a.url), env, anonymous)).text();
+    expect(generic).toContain('content="Preview — Shared document"');
+    expect(generic).not.toContain("Private title");
+    const expected = { title: "Private title", description: null, enabled: false };
+    const desired = { title: "Project & overview", description: 'A <script> & "quoted" café', enabled: true };
+    const endpoint = `https://app.test/api/admin/contents/${first.contentId}/sharing-preview`;
+    const update = async (e: unknown, d: unknown) => handleRequest(await ownerRequest(env, endpoint, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ expected: e, desired: d }) }), env, anonymous);
+    const wrongOrigin = await ownerRequest(env, endpoint, { method: "PATCH", headers: { "content-type": "application/json", origin: "https://evil.test" }, body: JSON.stringify({ expected, desired }) });
+    wrongOrigin.headers.set("origin", "https://evil.test");
+    expect((await handleRequest(wrongOrigin, env, anonymous)).status).toBe(403);
+    expect((await update(expected, { ...desired, description: "x".repeat(201) })).status).toBe(400);
+    expect((await update(expected, { ...desired, description: "bad\ntext" })).status).toBe(400);
+    expect((await update(expected, desired)).status).toBe(200);
+    expect((await update(expected, desired)).status).toBe(200);
+    expect((await update(expected, { ...desired, title: "Stale" })).status).toBe(409);
+    const otherExpected = { title: "Other private title", description: null, enabled: false };
+    const otherEndpoint = `https://app.test/api/admin/contents/${second.contentId}/sharing-preview`;
+    const race = await Promise.all(["Winner A", "Winner B"].map(async (title) => handleRequest(await ownerRequest(env, otherEndpoint, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ expected: otherExpected, desired: { ...otherExpected, title } }) }), env, anonymous)));
+    expect(race.map((response) => response.status).sort()).toEqual([200, 409]);
+    for (const link of [a, b]) {
+      const response = await handleRequest(new Request(link.url), env, anonymous);
+      const page = await response.text();
+      expect(page).toContain('content="Project &amp; overview"');
+      expect(page).toContain('A &lt;script&gt; &amp; &quot;quoted&quot; café');
+      expect(page).toContain(`content="${link.url}"`);
+      expect(page).toContain('content="https://app.test/assets/preview-social.png"');
+      expect(page).not.toContain("Label A");
+      expect(page).not.toContain("Label B");
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(response.headers.get("x-robots-tag")).toContain("noindex");
+      const head = await handleRequest(new Request(link.url, { method: "HEAD" }), env, anonymous);
+      expect(head.status).toBe(200);
+      expect(await head.text()).toBe("");
+    }
+    expect(await (await handleRequest(new Request(other.url), env, anonymous)).text()).not.toContain("Project &amp; overview");
+    const winningTitle = String((database.raw.prepare("SELECT title FROM content WHERE id = ?").get(second.contentId) as { title: string }).title);
+    const otherCurrent = { ...otherExpected, title: winningTitle };
+    const otherDesired = { ...otherCurrent, enabled: true, description: "Different document" };
+    const otherUpdate = await handleRequest(await ownerRequest(env, otherEndpoint, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ expected: otherCurrent, desired: otherDesired }) }), env, anonymous);
+    expect(otherUpdate.status).toBe(200);
+    const otherPage = await (await handleRequest(new Request(other.url), env, anonymous)).text();
+    expect(otherPage).toContain('content="Different document"');
+    expect(otherPage).not.toContain('content="Project &amp; overview"');
+    const cleared = { ...desired, description: null };
+    expect((await update(desired, cleared)).status).toBe(200);
+    expect(await (await handleRequest(new Request(b.url), env, anonymous)).text()).toContain('content="View a shared document in Preview."');
+    expect((await update(cleared, desired)).status).toBe(200);
+    const disabled = { ...desired, enabled: false };
+    expect((await update(desired, disabled)).status).toBe(200);
+    const disabledPage = await (await handleRequest(new Request(b.url), env, anonymous)).text();
+    expect(disabledPage).toContain('content="Preview — Shared document"');
+    expect(disabledPage).not.toContain('A &lt;script&gt;');
+    expect((await update(disabled, desired)).status).toBe(200);
+    await attachPdf(first.contentId, first.versionId, bytes("%PDF-1.7\nsynthetic"));
+    const nextBytes = bytes("<h1>Updated synthetic</h1>");
+    const next = await publishing.startVersion(first.contentId, "html", [{ path: "index.html", size: nextBytes.byteLength }]);
+    await publishing.uploadAsset(next.uploadId, "index.html", uploadRequest(nextBytes));
+    await publishing.commit(next.uploadId);
+    const afterUpdate = await (await handleRequest(new Request(b.url), env, anonymous)).text();
+    expect(afterUpdate).toContain('content="Project &amp; overview"');
+    expect(afterUpdate).toContain('A &lt;script&gt; &amp; &quot;quoted&quot; café');
+    const unauth = await handleRequest(new Request(endpoint, { method: "PATCH" }), env, anonymous);
+    expect(unauth.status).toBe(401);
+    await new D1ViewerRepository(env.DB).revokeLink(a.linkId, new Date());
+    const revoked = await handleRequest(new Request(a.url), env, anonymous);
+    expect(revoked.status).toBe(410);
+    expect(await revoked.text()).not.toContain("Project &amp; overview");
+    const revokedHead = await handleRequest(new Request(a.url, { method: "HEAD" }), env, anonymous);
+    expect(revokedHead.status).toBe(410);
+    expect(await revokedHead.text()).toBe("");
+    expect(database.raw.prepare("SELECT COUNT(*) AS count FROM daily_aggregate").get()).toEqual(beforeAnalytics);
+    const image = await handleRequest(new Request("https://app.test/assets/preview-social.png"), env, anonymous);
+    const png = new DataView(await image.arrayBuffer());
+    expect(image.headers.get("content-type")).toBe("image/png");
+    expect(png.getUint32(16)).toBe(1200);
+    expect(png.getUint32(20)).toBe(627);
+    expect((await handleRequest(new Request("https://content.test" + new URL(b.url).pathname), env, anonymous)).status).toBe(404);
+    expect((await handleRequest(new Request("https://other.test" + new URL(b.url).pathname), env, anonymous)).status).toBe(404);
+  });
+
   it("serves a deliberately generic shell and gates every shared asset", async () => {
     const plan = await publish("Confidential roadmap", "<h1>First</h1>");
     const link = await publishing.createShareLink({ contentId: plan.contentId, label: "Board", validForSeconds: null });
@@ -209,7 +298,7 @@ describe("public and owner viewing", () => {
     const shell = await handleRequest(new Request(link.url), env, anonymous);
     const page = await shell.text();
     expect(shell.status).toBe(200);
-    expect(page).toContain("Shared preview");
+    expect(page).toContain("Preview — Shared document");
     expect(page).not.toContain("Confidential roadmap");
     expect(page).not.toContain("Board");
     expect(page).not.toMatch(/Version\s+1/iu);

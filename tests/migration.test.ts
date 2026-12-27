@@ -63,6 +63,16 @@ describe("initial D1 migration", () => {
     expect(tables).toContain("measurement_receipt");
   });
 
+  it("keeps existing content private when sharing preview columns are added", () => {
+    const database = new DatabaseSync(":memory:");
+    for (const name of ["0001_initial.sql", "0002_public_snapshots.sql", "0003_measurement_receipts.sql", "0004_d1_asset_storage.sql", "0005_latest_only_retention.sql", "0006_pdf_companion.sql", "0007_security_state.sql"]) {
+      database.exec(readFileSync(fileURLToPath(new URL(`../migrations/${name}`, import.meta.url)), "utf8"));
+    }
+    database.prepare("INSERT INTO content (id,title,created_at,updated_at) VALUES (?,?,?,?)").run("old", "Historical title", "2025-01-01", "2025-01-01");
+    database.exec(readFileSync(fileURLToPath(new URL("../migrations/0008_sharing_preview.sql", import.meta.url)), "utf8"));
+    expect(database.prepare("SELECT title,share_description,share_metadata_enabled FROM content WHERE id = 'old'").get()).toEqual({ title: "Historical title", share_description: null, share_metadata_enabled: 0 });
+  });
+
   it("gives pre-existing superseded ready versions a grace deadline without touching active or open versions", () => {
     const database = new DatabaseSync(":memory:");
     for (const name of [

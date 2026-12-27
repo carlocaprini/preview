@@ -21,3 +21,5 @@ public application-origin sitemap and use stored or indexed Search Console data
 to check coverage. Google decides whether and how to index or rank pages. Sitemap
 submission and any recrawl request are operational post-release steps; they do
 not guarantee visibility or ranking.
+
+Valid share URLs intentionally provide social-card metadata to bearer recipients while retaining `noindex,nofollow,noarchive` and private, no-store responses. Document text is disclosed only after the owner opts in; the common image is served from the configured app origin. No share URL is added to the sitemap or given a canonical discovery URL. External services may cache cards after edits or revocation.

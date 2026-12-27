@@ -1,3 +1,4 @@
+import { resolveSharingPreview } from "./domain/sharing-preview.ts";
 import { apiError, html, json } from "./http.ts";
 import { routePublishingApi } from "./api/publishing.ts";
 import { routeOwnerViewerApi } from "./api/viewer.ts";
@@ -106,10 +107,10 @@ async function routeApp(request: Request, env: PreviewEnv, ctx: PreviewExecution
     return applyHeaders(html(loginPage()), appHeaders(env));
   }
 
-  if (request.method === "GET" && (url.pathname.startsWith("/assets/") || url.pathname === "/favicon.svg")) {
+  if ((request.method === "GET" || request.method === "HEAD") && (url.pathname.startsWith("/assets/") || url.pathname === "/favicon.svg")) {
     const asset = clientAsset(url.pathname) ?? brandAsset(url.pathname);
     if (asset) {
-      return applyHeaders(new Response(asset.body, { headers: { "content-type": asset.mediaType } }), appHeaders(env));
+      return applyHeaders(new Response(request.method === "HEAD" ? null : asset.body, { headers: { "content-type": asset.mediaType } }), appHeaders(env));
     }
   }
 
@@ -174,11 +175,11 @@ async function routeApp(request: Request, env: PreviewEnv, ctx: PreviewExecution
     return applyHeaders(await handleMcp(request, env, ctx), appHeaders(env));
   }
 
-  if (url.pathname.startsWith("/s/")) {
+  if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/s/")) {
     const pdfMatch = url.pathname.match(/^\/s\/([^/]+)\/pdf$/u);
     if (pdfMatch?.[1]) {
       const pdf = await publicPdfResponse(request, env, ctx, pdfMatch[1]);
-      return applyHeaders(pdf ?? html(unavailablePage(), 404), appHeaders(env));
+      return applyHeaders(pdf ?? (request.method === "HEAD" ? new Response(null, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } }) : html(unavailablePage(), 404)), appHeaders(env));
     }
     const token = url.pathname.slice(3);
     const resolved = await new ViewerService(
@@ -188,15 +189,16 @@ async function routeApp(request: Request, env: PreviewEnv, ctx: PreviewExecution
     ).resolveSharedView(token);
     if (resolved.state !== "active" || !resolved.contentId || !resolved.snapshotId) {
       const status = resolved.state === "invalid" ? 404 : 410;
-      return applyHeaders(html(unavailablePage(), status), appHeaders(env));
+      return applyHeaders(request.method === "HEAD" ? new Response(null, { status, headers: { "Content-Type": "text/html; charset=utf-8" } }) : html(unavailablePage(), status), appHeaders(env));
     }
     const source = `${env.CONTENT_ORIGIN}/s/${encodeURIComponent(token)}/v/${resolved.snapshotId}/index.html`;
-    return applyHeaders(html(viewerPage(source, {
+    const response = html(viewerPage(source, {
       token,
       contentId: resolved.contentId,
       snapshotId: resolved.snapshotId,
       pdfUrl: resolved.hasPdf ? `/s/${encodeURIComponent(token)}/pdf` : undefined,
-    })), appHeaders(env));
+    }, resolved.sharing ? { ...resolveSharingPreview(resolved.sharing, appOrigin), shareUrl: `${appOrigin}/s/${encodeURIComponent(token)}` } : undefined));
+    return applyHeaders(request.method === "HEAD" ? new Response(null, { status: response.status, headers: response.headers }) : response, appHeaders(env));
   }
 
   return applyHeaders(html(unavailablePage("not_found"), 404), appHeaders(env));

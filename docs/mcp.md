@@ -76,3 +76,11 @@ The intended Codex flow is:
 5. Optionally call `preview_create_share_link`.
 
 ZIP extraction happens locally. The server independently validates normalized paths, file types, file counts, byte counts, manifest membership, upload expiry, stored-object metadata, and activation concurrency.
+
+## Sharing preview metadata
+
+`preview_get_content` returns `sharingPreview`: `enabled`, the configured `description` (or null), `effectiveTitle`, `effectiveDescription`, and the common `imageUrl`. The current document `title` remains a top-level field. Existing and new documents default to disabled. The image URL is derived from the configured application origin and contains no bearer capability.
+
+`preview_update_sharing_preview` accepts `contentId` and `expected` and `desired` objects, each containing `title`, `description` (string or null), and `enabled` (boolean). Supply all three current values as `expected`. Titles are trimmed and limited to 1–160 characters; descriptions are trimmed, limited to 200 characters, reject control characters, and empty text clears the setting. The update atomically changes the title and settings; a conflicting current state fails, while retrying an already applied desired state succeeds without another change. `preview_rename_content` updates the same title and causes an older expected title to conflict. Missing content, malformed values and stale state return errors. Enabling disclosure is an explicit action.
+
+A valid bearer recipient can read the effective metadata and shared content; indexing restrictions do not provide authorization. External services may cache cards after edits, expiry or revocation and may not display or refresh them immediately.

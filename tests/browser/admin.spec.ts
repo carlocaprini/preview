@@ -34,6 +34,7 @@ const detail = {
   aggregates: history,
   aggregateRange: { startDay: "2026-09-27", endDay: "2026-10-26", timezone: "UTC" },
   pdfCompanion: { state: "none" },
+  sharingPreview: { enabled: false, description: null, effectiveTitle: "Preview — Shared document", effectiveDescription: "View a shared document in Preview.", imageUrl: "http://127.0.0.1:43917/assets/preview-social.png" },
 };
 
 async function mockAdmin(page: Page, contents = [content]) {
@@ -281,4 +282,58 @@ test("empty library explains that publishing is private by default", async ({ pa
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "Your private library is empty" })).toBeVisible();
   await expect(page.getByText("Nothing becomes public until you create a share link.")).toBeVisible();
+});
+
+
+test("sharing preview edits and saves with keyboard focus", async ({ page }, testInfo) => {
+  await mockAdmin(page);
+  await page.route("**/api/admin/contents/content-1/sharing-preview", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ expected: { title: content.title, description: null, enabled: false }, desired: { title: "Project overview", description: "Synthetic description", enabled: true } });
+    return route.fulfill({ json: { changed: true } });
+  });
+  await page.goto("/admin/contents/content-1");
+  await page.getByLabel("Document title", { exact: true }).fill("Project overview");
+  await page.getByLabel("Description", { exact: true }).fill("Synthetic description");
+  await page.getByLabel("Show document title and description in link previews").check();
+  await expect(page.locator("#card-title")).toHaveText("Project overview");
+  await expect(page.locator("#card-description")).toHaveText("Synthetic description");
+  await page.locator(".sharing-card").screenshot({ path: testInfo.outputPath("sharing-card.png") });
+  await page.getByRole("button", { name: "Save preview" }).click();
+  await expect(page.getByText("Sharing preview saved.")).toBeVisible();
+  await expect(page.getByLabel("Document title", { exact: true })).toBeFocused();
+});
+
+
+test("owner configures and updates two genuine local share links", async ({ page, request, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const fixture = await (await request.post("/test/sharing-fixture")).json();
+  await page.goto(`/login?next=${encodeURIComponent(`/admin/contents/${fixture.contentId}`)}`);
+  await page.getByLabel("Password").fill("test-owner-password");
+  await page.getByRole("button", { name: "Accedi" }).click();
+  await expect(page.getByRole("heading", { name: "Sharing preview" })).toBeVisible();
+  await page.getByLabel("Document title", { exact: true }).fill("Synthetic overview");
+  await page.getByLabel("Description", { exact: true }).fill("Synthetic card description");
+  await page.getByLabel("Show document title and description in link previews").check();
+  await page.getByRole("button", { name: "Save preview" }).click();
+  await expect(page.getByText("Sharing preview saved.")).toBeVisible();
+  for (const label of ["First link", "Second link"]) {
+    await page.getByRole("button", { name: "Create link" }).click();
+    await page.getByLabel("Internal label").fill(label);
+    await page.getByRole("button", { name: "Create link", exact: true }).last().click();
+    await expect(page.getByText(label, { exact: true })).toBeVisible();
+  }
+  await page.locator(".link-row").filter({ hasText: "First link" }).getByRole("button", { name: "Copy" }).click();
+  await expect(page.getByText("Link copied.")).toBeVisible();
+  const urls = await page.locator('[data-action="copy"]').evaluateAll((buttons) => buttons.map((button) => (button as HTMLElement).dataset.url!));
+  expect(urls).toHaveLength(2);
+  for (const url of urls) expect(await (await request.get(url)).text()).toContain('content="Synthetic overview"');
+  await page.getByLabel("Document title", { exact: true }).fill("Updated overview");
+  await page.getByRole("button", { name: "Save preview" }).click();
+  await expect(page.getByText("Sharing preview saved.")).toBeVisible();
+  for (const url of urls) expect(await (await request.get(url)).text()).toContain('content="Updated overview"');
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator(".link-row").filter({ hasText: "First link" }).getByRole("button", { name: "Revoke" }).click();
+  await expect(page.locator(".link-row").filter({ hasText: "First link" }).getByText("revoked")).toBeVisible();
+  const statuses = await Promise.all(urls.map(async (url) => (await request.get(url)).status()));
+  expect(statuses.sort()).toEqual([200, 410]);
 });

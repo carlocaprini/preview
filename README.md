@@ -92,3 +92,5 @@ Read the [contribution guide](CONTRIBUTING.md) and [support policy](SUPPORT.md) 
 ## License
 
 Repository-owned code and documentation are available under the [MIT License](LICENSE). Third-party components retain their own terms; copied browser-delivered code is documented in [third-party notices](THIRD_PARTY_NOTICES.md).
+
+Share links show a generic Preview card by default. Owners can opt in to show a document title and description on every active link. Anyone with a valid link can receive that text and shared content; messaging services may cache cards after edits, expiry or revocation. The common image is served from the configured application origin.
