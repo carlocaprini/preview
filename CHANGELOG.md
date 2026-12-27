@@ -1,5 +1,14 @@
 # Preview changelog
 
+## 0.1.1
+
+### Patch Changes
+
+- 8094b59: <!-- novita -->
+  Preview's home page now brings together the product story, sharing boundaries and self-hosting information.
+  <!-- /novita -->
+- 624d1f0: <!-- novita -->Improve session security and resilience of Preview's public endpoints.<!-- /novita -->
+
 ## 0.1.0
 
 ### Minor Changes
