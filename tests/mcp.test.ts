@@ -223,6 +223,12 @@ describe("stateless MCP contract", () => {
     } });
     expect(staleSharing.isError).toBe(true);
 
+    const renameEnabled = await client.callTool({ name: "preview_rename_content", arguments: { contentId: plan.contentId, expectedTitle: "Client review — final", title: "Renamed shared title" } });
+    expect(renameEnabled.isError).not.toBe(true);
+    const enabledMetadata = await client.callTool({ name: "preview_get_content", arguments: { contentId: plan.contentId } });
+    expect(enabledMetadata.structuredContent).toMatchObject({ title: "Renamed shared title", sharingPreview: { enabled: true, effectiveTitle: "Renamed shared title" } });
+    await client.callTool({ name: "preview_rename_content", arguments: { contentId: plan.contentId, expectedTitle: "Renamed shared title", title: "Client review — final" } });
+
     const retried = await client.callTool({
       name: "preview_rename_content",
       arguments: {
