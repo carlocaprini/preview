@@ -67,7 +67,7 @@ npm run test:e2e
 npx cf deploy --dry-run
 ```
 
-Use `npm run dev` for local Worker development. Pull requests run type checks, tests, a production build, dependency audit and responsive Chromium acceptance tests without production credentials or deployment. A push to `main` can run the production deployment workflow, which repeats the gates, applies D1 migrations, deploys and probes production security boundaries.
+Use `npm run dev` for local Worker development. Pull requests run type checks, tests, a production build, dependency audit and responsive Chromium acceptance tests without production credentials or deployment. Ordinary changes merged to `main` do not deploy. A separate version PR starts the publication workflow when merged; it repeats the gates, applies D1 migrations, deploys and verifies production boundaries. See [releases](docs/releases.md).
 
 ## Project boundaries
 
@@ -79,6 +79,7 @@ Preview was developed specification-first with AI-assisted implementation and re
 
 - [Architecture and security boundaries](docs/architecture.md)
 - [Operations, deployment, backup and limits](docs/operations.md)
+- [Version releases and publication](docs/releases.md)
 - [MCP publishing and transfer lifecycle](docs/mcp.md)
 - [Cloudflare self-hosting guide](docs/self-hosting.md)
 - [Historical product discovery](docs/product-definition.md)
