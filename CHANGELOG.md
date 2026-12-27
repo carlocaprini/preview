@@ -1,5 +1,13 @@
 # Preview changelog
 
+## 0.2.0
+
+### Minor Changes
+
+- 033c951: <!-- novita -->
+  Owners can configure an optional document title and description for share-link previews. Existing documents stay generic until explicitly enabled.
+  <!-- /novita -->
+
 ## 0.1.1
 
 ### Patch Changes
