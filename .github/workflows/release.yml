@@ -60,6 +60,9 @@ jobs:
       - run: node scripts/validate-deploy-env.mjs
       - run: npm audit --audit-level=high
       - run: npm run check
+        env:
+          RELEASE_SHA: ""
+          RELEASE_PR_NUMBER: ""
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: npx cf user tokens verify
