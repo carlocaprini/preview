@@ -5,6 +5,7 @@ import { D1ViewerRepository } from "../data/viewer.ts";
 import { D1AssetStore } from "../data/assets.ts";
 import { ViewerService } from "../services/viewer.ts";
 import { authenticateOwner } from "../security/auth.ts";
+import { consumeLimit } from "../security/rate-limit.ts";
 import type { PreviewEnv } from "../types.ts";
 
 interface MeasurementBody {
@@ -31,6 +32,7 @@ export async function routeAnalyticsApi(request: Request, env: PreviewEnv): Prom
     if (!asset?.linkId) return apiError("link_unavailable", "Preview unavailable", 404);
     const owner = await authenticateOwner(request, env);
     if (owner.authorized) return json({ recorded: false });
+    if (!(await consumeLimit(env.DB, `measurement:${asset.linkId}`, 2000, 300))) return json({ recorded: false });
     const recorded = await new D1AnalyticsRepository(env.DB).record({
       receiptId: body.receiptId,
       linkId: asset.linkId,

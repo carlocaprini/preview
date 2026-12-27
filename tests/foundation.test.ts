@@ -10,9 +10,11 @@ import {
 } from "../src/security/auth.ts";
 import { classifyHost } from "../src/security/hosts.ts";
 import { normalizeAssetPath } from "../src/security/paths.ts";
+import { SqliteD1 } from "./support/sqlite-d1.ts";
 import type { PreviewEnv } from "../src/types.ts";
 
 const env = {
+  DB: new SqliteD1() as unknown as D1Database,
   OWNER_PASSWORD: "test-owner-password-with-enough-entropy",
   MCP_BEARER_TOKEN: "test-mcp-bearer-token-with-enough-entropy",
   SHARE_SIGNING_KEY: "test-signing-key-with-enough-entropy",

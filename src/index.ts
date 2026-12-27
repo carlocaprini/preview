@@ -14,11 +14,13 @@ import {
   authenticateOwner,
   isSameOriginMutation,
   parseOwnerPreviewToken,
+  rateLimitKey,
 } from "./security/auth.ts";
+import { consumeLimit, cleanupSecurityState } from "./security/rate-limit.ts";
 import { appHeaders, applyHeaders, contentHeaders } from "./security/headers.ts";
 import { classifyHost } from "./security/hosts.ts";
 import type { PreviewEnv, PreviewExecutionContext } from "./types.ts";
-import { aboutPage, adminPage, homePage, loginPage, privacyPage, unavailablePage, viewerPage } from "./ui/pages.ts";
+import { adminPage, homePage, loginPage, privacyPage, unavailablePage, viewerPage, whatsNewPage } from "./ui/pages.ts";
 import { D1ViewerRepository } from "./data/viewer.ts";
 import { D1AssetStore } from "./data/assets.ts";
 import { ViewerService } from "./services/viewer.ts";
@@ -50,16 +52,20 @@ async function routeApp(request: Request, env: PreviewEnv, ctx: PreviewExecution
   const appOrigin = new URL(env.APP_ORIGIN).origin;
   const publicIndexing = env.ENVIRONMENT === "production";
 
-  if (request.method === "GET" && url.pathname === "/") {
-    return applyHeaders(html(homePage(appOrigin, publicIndexing)), appHeaders(env, { indexable: publicIndexing }));
+  if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/") {
+    const response = html(homePage(appOrigin, publicIndexing));
+    return applyHeaders(request.method === "HEAD" ? new Response(null, { headers: response.headers }) : response, appHeaders(env, { indexable: publicIndexing }));
   }
 
-  if (request.method === "GET" && url.pathname === "/about") {
-    return applyHeaders(new Response(null, { status: 308, headers: { Location: "/about/" } }), appHeaders(env));
+  if (request.method === "GET" && url.pathname === "/whats-new") {
+    return applyHeaders(new Response(null, { status: 308, headers: { Location: `/whats-new/${url.search}` } }), appHeaders(env));
+  }
+  if (request.method === "GET" && url.pathname === "/whats-new/") {
+    return applyHeaders(html(whatsNewPage()), appHeaders(env));
   }
 
-  if (request.method === "GET" && url.pathname === "/about/") {
-    return applyHeaders(html(aboutPage(appOrigin, publicIndexing)), appHeaders(env, { indexable: publicIndexing }));
+  if ((request.method === "GET" || request.method === "HEAD") && (url.pathname === "/about" || url.pathname === "/about/")) {
+    return applyHeaders(new Response(null, { status: 308, headers: { Location: `/${url.search}` } }), appHeaders(env, { indexable: publicIndexing }));
   }
 
   if (request.method === "GET" && url.pathname === "/privacy") {
@@ -84,7 +90,7 @@ async function routeApp(request: Request, env: PreviewEnv, ctx: PreviewExecution
     if (!publicIndexing) {
       return applyHeaders(new Response("Not found", { status: 404 }), appHeaders(env));
     }
-    const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${appOrigin}/</loc></url><url><loc>${appOrigin}/about/</loc></url></urlset>\n`;
+    const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${appOrigin}/</loc></url></urlset>\n`;
     return applyHeaders(new Response(body, { headers: { "Content-Type": "application/xml; charset=utf-8" } }), appHeaders(env, { indexable: true }));
   }
 
@@ -115,6 +121,12 @@ async function routeApp(request: Request, env: PreviewEnv, ctx: PreviewExecution
   if (url.pathname.startsWith("/api/auth/")) {
     const response = await routeAuthApi(request, env);
     return applyHeaders(response ?? apiError("not_found", "Not found", 404), appHeaders(env));
+  }
+
+  if ((url.pathname === "/mcp" || url.pathname.startsWith("/api/mcp/") || url.pathname.startsWith("/api/admin/uploads/")) && request.headers.has("authorization")) {
+    if (!(await consumeLimit(env.DB, await rateLimitKey(request, env, "mcp"), 600, 300))) {
+      return applyHeaders(apiError("rate_limited", "Try again later", 429), appHeaders(env));
+    }
   }
 
   if (url.pathname.startsWith("/api/mcp/")) {
@@ -238,7 +250,7 @@ export async function handleRequest(
       structuredLog("info", "host_rejected", request);
       return apiError("host_not_allowed", "Not found", 404);
     }
-    return host === "content" ? routeContent(request, env) : routeApp(request, env, ctx);
+    return await (host === "content" ? routeContent(request, env) : routeApp(request, env, ctx));
   } catch (error) {
     structuredLog("error", "request_failed", request, error instanceof Error ? error.name : "unknown");
     return apiError("internal_error", "Internal server error", 500);
@@ -255,6 +267,7 @@ export default {
       Promise.all([
         new D1PublishingRepository(env.DB).cleanup(scheduledAt),
         new D1PdfRepository(env.DB).cleanup(scheduledAt),
+        cleanupSecurityState(env.DB, scheduledAt),
       ]).then(() => undefined),
     );
   },

@@ -14,6 +14,27 @@ describe("canonical site referral URLs", () => {
     expect(url.hash).toBe("#latest");
   });
 
+  it.each(["home", "privacy", "unavailable", "not_found"] as const)(
+    "emits exactly the fixed public-page attribution for %s before the fragment",
+    (page) => {
+      const href = siteReferralUrl(
+        "/?keep=one&utm_source=old&utm_source=duplicate&utm_medium=old&utm_campaign=old&utm_content=old&utm_term=legacy#contact",
+        { page },
+      );
+      const url = new URL(href);
+      expect(url.pathname).toBe("/");
+      expect(url.searchParams.getAll("keep")).toEqual(["one"]);
+      expect([...url.searchParams.entries()].filter(([key]) => key.startsWith("utm_"))).toEqual([
+        ["utm_source", "preview"],
+        ["utm_medium", "referral"],
+        ["utm_campaign", "public_pages"],
+        ["utm_content", page],
+      ]);
+      expect(href).toContain(`utm_content=${page}#contact`);
+      expect(url.hash).toBe("#contact");
+    },
+  );
+
   it("normalizes only canonical content UUIDs into bounded document attribution", () => {
     const url = new URL(siteReferralUrl("/work/", { contentId: "550E8400-E29B-41D4-A716-446655440000" }));
     expect(url.searchParams.get("utm_campaign")).toBe("shared_content");

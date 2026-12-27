@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleRequest } from "../src/index.ts";
+import { homePage } from "../src/ui/pages.ts";
 import { OWNER_SESSION_COOKIE } from "../src/security/auth.ts";
+import { SqliteD1 } from "./support/sqlite-d1.ts";
 import type { PreviewEnv, PreviewExecutionContext } from "../src/types.ts";
 
 const env = {
+  DB: new SqliteD1() as unknown as D1Database,
   OWNER_PASSWORD: "test-owner-password-with-enough-entropy",
   MCP_BEARER_TOKEN: "test-mcp-bearer-token-with-enough-entropy",
   SHARE_SIGNING_KEY: "test-signing-key-with-enough-entropy",
@@ -14,13 +17,6 @@ const env = {
 
 const productionEnv = { ...env, ENVIRONMENT: "production" } as PreviewEnv;
 const stagingEnv = { ...env, ENVIRONMENT: "staging" } as PreviewEnv;
-const canonicalProductionEnv = {
-  ...productionEnv,
-  APP_ORIGIN: "https://preview.carlocaprini.com",
-  CONTENT_ORIGIN: "https://content.preview.carlocaprini.com",
-} as PreviewEnv;
-const liveExampleUrl = "https://preview.carlocaprini.com/s/ELERLxWr81LqDeprOoh0eg.zSWIATN3U7rks3G_nmJkEw";
-
 const context = { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as PreviewExecutionContext;
 
 function anchorHref(page: string, label: string): string {
@@ -29,7 +25,7 @@ function anchorHref(page: string, label: string): string {
   return match[1].replaceAll("&amp;", "&");
 }
 
-function expectPublicAttribution(href: string, pathname: string, content: "home" | "about" | "privacy" | "unavailable" | "not_found", hash = "") {
+function expectPublicAttribution(href: string, pathname: string, content: "home" | "privacy" | "unavailable" | "not_found", hash = "") {
   const url = new URL(href);
   expect(url.pathname).toBe(pathname);
   expect(url.hash).toBe(hash);
@@ -61,36 +57,46 @@ describe("origin and authentication routing", () => {
     const body = await response.text();
     expect(body).toContain("Some work is better explored than downloaded.");
     expect(body).toContain("Keep the experience intact");
-    expect(body).toContain("Manage it in the browser or through MCP");
-    expect(body).toContain("Publish and update HTML, manage expiring or revocable links, and inspect engagement from the owner interface or MCP-connected AI clients and agents.");
+    expect(body).toContain("Work with your agent.");
+    expect(body).toContain("These are owner operations: a shared link does not grant MCP access.");
     expect(body).toContain("Measure without guessing");
     expectPublicAttribution(anchorHref(body, "Explore work"), "/work/", "home");
     expectPublicAttribution(anchorHref(body, "Explore thinking"), "/thinking/", "home");
     expectPublicAttribution(anchorHref(body, "Get in touch"), "/", "home", "#contact");
-    expect(anchorHref(body, "About")).toBe("/about/");
+    expect(body).not.toContain('href="/about/"');
     expect(body).not.toContain("See Preview in action");
-    expect(body).not.toContain(liveExampleUrl);
     expect(anchorHref(body, "View on GitHub")).toBe("https://github.com/carlocaprini/preview");
     expect(body).toContain('target="_blank" rel="noopener noreferrer">View on GitHub</a>');
-    expect(body).toContain("Fork the code and try your own copy. The setup guide is in the repository.");
-    expect(body).not.toContain('href="/privacy/"');
+    expect(body).toContain("Read the self-hosting guide");
+    expect(body).toContain('href="/privacy/"');
     expect(body).not.toContain(">Carlo Caprini</a>");
     expect(body).toContain('name="robots" content="index,follow"');
-    const description = "Preview is how I share interactive reports, prototypes and experiments through links I can update, expire or revoke.";
+    const description = "Self-hosted, open-source tool for sharing interactive HTML reports, demos and prototypes. Update content, control links and see aggregate engagement.";
     expect(body).toContain(`<meta name="description" content="${description}">`);
     expect(body).toContain(`<meta property="og:description" content="${description}">`);
     expect(body).toContain(`<meta name="twitter:description" content="${description}">`);
+    expect(body).toContain('<html lang="en">');
+    const title = "Preview — Share interactive HTML reports and demos";
+    expect(body).toContain(`<title>${title}</title>`);
+    expect(body).toContain(`<meta property="og:title" content="${title}">`);
+    expect(body).toContain(`<meta name="twitter:title" content="${title}">`);
+    expect(body).toContain('<meta property="og:url" content="https://app.test/">');
+    for (const tag of ['<title>', 'name="description"', 'rel="canonical"', 'property="og:title"', 'property="og:description"', 'property="og:url"', 'name="twitter:title"', 'name="twitter:description"']) {
+      expect(body.split(tag)).toHaveLength(2);
+    }
     expect(body).toContain('rel="canonical" href="https://app.test/"');
     expect(body).toContain('property="og:image" content="https://app.test/assets/preview-social.png"');
     expect(response.headers.get("x-robots-tag")).toBeNull();
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
   });
 
-  it("emits the hosted example only for the configured canonical instance", async () => {
-    const home = await handleRequest(new Request("https://preview.carlocaprini.com/"), canonicalProductionEnv, context);
-    const about = await handleRequest(new Request("https://preview.carlocaprini.com/about/"), canonicalProductionEnv, context);
-    expect(anchorHref(await home.text(), "See Preview in action")).toBe(liveExampleUrl);
-    expect(anchorHref(await about.text(), "See Preview in action")).toBe(liveExampleUrl);
+  it("shows a configured example only for the matching application origin and share path", () => {
+    const example = { appOrigin: "https://app.test", shareUrl: "https://app.test/s/synthetic-example" };
+    expect(anchorHref(homePage("https://app.test", true, example), "See Preview in action")).toBe(example.shareUrl);
+    expect(homePage("https://other.test", true, example)).not.toContain("See Preview in action");
+    expect(homePage("https://app.test", true, { ...example, shareUrl: "https://other.test/s/synthetic-example" })).not.toContain("See Preview in action");
+    expect(homePage("https://app.test", true, { ...example, shareUrl: "https://app.test/other" })).not.toContain("See Preview in action");
+    expect(homePage("https://app.test")).not.toContain("See Preview in action");
   });
 
   it("serves an accurate noindex privacy notice without private identifiers", async () => {
@@ -102,11 +108,11 @@ describe("origin and authentication routing", () => {
     expect(response.status).toBe(200);
     const body = await response.text();
     expect(body).toContain('name="robots" content="noindex,nofollow,noarchive"');
-    expect(body).toContain("for up to 24 hours");
+    expect(body).toContain("Receipts expire after 24 hours");
     expect(body).toContain("no automatic time-based deletion");
     expect(body).toContain("Readers do not receive an identity cookie");
-    expect(body).toContain("Last updated: 6 November 2026");
-    expect(anchorHref(body, "About")).toBe("/about/");
+    expect(body).toContain("Last updated: 25 December 2026");
+    expect(body).not.toContain('href="/about/"');
     expectPublicAttribution(anchorHref(body, "contact route on Carlo’s site"), "/", "privacy", "#contact");
     expect(body).not.toContain("github.com/carlocaprini/preview");
     expect(body).not.toContain(env.MCP_BEARER_TOKEN);
@@ -114,45 +120,44 @@ describe("origin and authentication routing", () => {
     expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow, noarchive");
   });
 
-  it("serves the public About page and brand assets with a safe source link", async () => {
-    const redirect = await handleRequest(new Request("https://app.test/about"), env, context);
+  it("redirects About directly and preserves query parameters for GET and HEAD", async () => {
+    for (const testEnv of [productionEnv, stagingEnv]) {
+      for (const path of ["/about", "/about/"]) {
+        for (const method of ["GET", "HEAD"]) {
+          const response = await handleRequest(new Request(`https://app.test${path}?utm_source=test&next=https%3A%2F%2Fevil.test`, { method }), testEnv, context);
+          expect(response.status).toBe(308);
+          expect(response.headers.get("location")).toBe("/?utm_source=test&next=https%3A%2F%2Fevil.test");
+          expect(await response.text()).toBe("");
+          expect(response.headers.get("x-robots-tag")).toBe(testEnv === productionEnv ? null : "noindex, nofollow, noarchive");
+        }
+      }
+    }
+    const home = await handleRequest(new Request("https://app.test/?utm_source=test"), productionEnv, context);
+    const head = await handleRequest(new Request("https://app.test/?utm_source=test", { method: "HEAD" }), productionEnv, context);
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+    expect(head.headers.get("content-type")).toBe(home.headers.get("content-type"));
+    expect(await home.text()).toContain('rel="canonical" href="https://app.test/"');
+  });
+
+  it("normalizes What's new and retains noindex on both utility pages", async () => {
+    const redirect = await handleRequest(new Request("https://app.test/whats-new?utm_source=test"), productionEnv, context);
     expect(redirect.status).toBe(308);
-    expect(redirect.headers.get("location")).toBe("/about/");
+    expect(redirect.headers.get("location")).toBe("/whats-new/?utm_source=test");
+    for (const path of ["/privacy/", "/whats-new/"]) {
+      const response = await handleRequest(new Request(`https://app.test${path}`), productionEnv, context);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow, noarchive");
+      expect(await response.text()).not.toContain('href="/about/"');
+    }
+    for (const path of ["/about//", "/about%2F", "/unknown"]) {
+      const response = await handleRequest(new Request(`https://app.test${path}`), productionEnv, context);
+      expect(response.status).toBe(404);
+      expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow, noarchive");
+    }
+  });
 
-    const about = await handleRequest(new Request("https://app.test/about/"), productionEnv, context);
-    expect(about.status).toBe(200);
-    const body = await about.text();
-    expect(body).toContain("A small tool for sharing work without flattening it.");
-    expect(body).toContain("Built for one owner");
-    const htmlSection = body.indexOf("From HTML to a shareable link");
-    const mcpSection = body.indexOf("Work through an AI client or agent");
-    const signalsSection = body.indexOf("A few useful signals");
-    expect(htmlSection).toBeGreaterThanOrEqual(0);
-    expect(mcpSection).toBeGreaterThan(htmlSection);
-    expect(signalsSection).toBeGreaterThan(mcpSection);
-    expect(body).toContain("Preview has an authenticated Model Context Protocol (MCP) interface. It lets compatible AI clients and agents publish or update HTML, create, expire and revoke share links, inspect aggregate engagement, and manage optional PDF companions.");
-    expect(body).toContain("These are owner operations. Opening a shared link does not grant access to MCP.");
-    expect(body).not.toContain("An MCP interface supports the publishing workflow.");
-    expect(body).toContain('href="/about/" aria-current="page"');
-    expect(body).not.toContain("See Preview in action");
-    expect(body).not.toContain(liveExampleUrl);
-    expect(anchorHref(body, "Explore the source on GitHub")).toBe("https://github.com/carlocaprini/preview");
-    expect(body).toContain('target="_blank" rel="noopener noreferrer">Explore the source on GitHub</a>');
-    expect(anchorHref(body, "self-hosting guide")).toBe("https://github.com/carlocaprini/preview/blob/main/docs/self-hosting.md");
-    expect(anchorHref(body, "MCP setup and tool guide")).toBe("https://github.com/carlocaprini/preview/blob/main/docs/mcp.md");
-    expect(body).toContain('target="_blank" rel="noopener noreferrer">MCP setup and tool guide</a>');
-    expect(body).not.toContain("Explore Carlo’s work");
-    expect(anchorHref(body, "Read the privacy notice")).toBe("/privacy/");
-    expect(body.match(/href="\/privacy\/"/gu)).toHaveLength(1);
-    expect(body).toContain('href="/favicon.svg"');
-    expect(body).toContain('name="robots" content="index,follow"');
-    const description = "How Preview shares interactive HTML and lets authorized AI clients and agents manage content, links and aggregate analytics through MCP.";
-    expect(body).toContain(`<meta name="description" content="${description}">`);
-    expect(body).toContain(`<meta property="og:description" content="${description}">`);
-    expect(body).toContain(`<meta name="twitter:description" content="${description}">`);
-    expect(body).toContain('rel="canonical" href="https://app.test/about/"');
-    expect(about.headers.get("x-robots-tag")).toBeNull();
-
+  it("serves brand assets", async () => {
     const favicon = await handleRequest(new Request("https://app.test/favicon.svg"), env, context);
     expect(favicon.status).toBe(200);
     expect(favicon.headers.get("content-type")).toBe("image/svg+xml; charset=utf-8");
@@ -178,9 +183,9 @@ describe("origin and authentication routing", () => {
     expect(sitemap.status).toBe(200);
     expect(sitemap.headers.get("content-type")).toBe("application/xml; charset=utf-8");
     const sitemapBody = await sitemap.text();
-    expect(sitemapBody.match(/<loc>/gu)).toHaveLength(2);
+    expect(sitemapBody.match(/<loc>/gu)).toHaveLength(1);
     expect(sitemapBody).toContain("<loc>https://app.test/</loc>");
-    expect(sitemapBody).toContain("<loc>https://app.test/about/</loc>");
+    expect(sitemapBody).not.toContain("/about");
     expect(sitemapBody).not.toContain("privacy");
     expect(sitemapBody).not.toContain("/s/");
 
@@ -190,7 +195,7 @@ describe("origin and authentication routing", () => {
   });
 
   it("keeps staging informational pages out of search and withholds its sitemap", async () => {
-    for (const pathname of ["/", "/about/"]) {
+    for (const pathname of ["/"]) {
       const response = await handleRequest(new Request(`https://app.test${pathname}`), stagingEnv, context);
       expect(response.status).toBe(200);
       expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow, noarchive");

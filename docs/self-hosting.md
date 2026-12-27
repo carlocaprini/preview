@@ -204,7 +204,7 @@ Use only synthetic content and keep every resulting share URL private.
 - The application hostname loads; the content hostname does not serve the
   privileged homepage or owner interface.
 - An incorrect owner password fails; a correct password creates the expected
-  secure owner session; logout invalidates it.
+  secure owner session stored in D1; logout revokes the current session. Existing sessions require a fresh login after migration 0007. Authentication fails closed when D1 is unavailable.
 - A small synthetic HTML package uploads and becomes the current version.
 - A share link opens the sandboxed content through the application shell.
 - The content origin cannot call privileged application APIs with the owner

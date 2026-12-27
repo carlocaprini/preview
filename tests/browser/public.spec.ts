@@ -2,22 +2,21 @@ import { expect, test } from "@playwright/test";
 
 test("homepage separates the live product journey from external referrals", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle("Preview — Interactive work, shared simply");
+  await expect(page).toHaveTitle("Preview — Share interactive HTML reports and demos");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "index,follow");
-  const description = "Preview is how I share interactive reports, prototypes and experiments through links I can update, expire or revoke.";
+  const description = "Self-hosted, open-source tool for sharing interactive HTML reports, demos and prototypes. Update content, control links and see aggregate engagement.";
   await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", description);
   await expect(page.locator('meta[property="og:description"]')).toHaveAttribute("content", description);
   await expect(page.locator('meta[name="twitter:description"]')).toHaveAttribute("content", description);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/$/u);
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /\/assets\/preview-social\.png$/u);
   await expect(page.getByRole("heading", { name: "Keep the experience intact" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Manage it in the browser or through MCP" })).toBeVisible();
-  await expect(page.getByText("Publish and update HTML, manage expiring or revocable links, and inspect engagement from the owner interface or MCP-connected AI clients and agents.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Work with your agent." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Share on your terms" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Measure without guessing" })).toBeVisible();
   const header = page.locator("header.top");
   await expect(header.getByRole("link", { name: "Preview" })).toHaveAttribute("href", "/");
-  await expect(header.getByRole("link", { name: "About" })).toHaveAttribute("href", "/about/");
-  await expect(header.getByRole("link", { name: "About" })).not.toHaveAttribute("aria-current", "page");
+  await expect(header.getByRole("link", { name: "About" })).toHaveCount(0);
   await expect(header.getByText("Carlo Caprini")).toHaveCount(0);
   const homeUtm = "utm_source=preview&utm_medium=referral&utm_campaign=public_pages&utm_content=home";
   await expect(page.getByRole("link", { name: "Explore work" })).toHaveAttribute("href", `https://carlocaprini.com/work/?${homeUtm}`);
@@ -28,18 +27,15 @@ test("homepage separates the live product journey from external referrals", asyn
   await expect(source).toHaveAttribute("href", "https://github.com/carlocaprini/preview");
   await expect(source).toHaveAttribute("target", "_blank");
   await expect(source).toHaveAttribute("rel", "noopener noreferrer");
-  await expect(page.getByText("Fork the code and try your own copy. The setup guide is in the repository.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Privacy" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Read the self-hosting guide ↗" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("href", "/privacy/");
   await page.keyboard.press("Tab");
   await expect(header.getByRole("link", { name: "Preview" })).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(header.getByRole("link", { name: "About" })).toBeFocused();
+  await expect(header.getByRole("link", { name: "What's new" })).toBeFocused();
+  await expect(header.getByRole("link", { name: "What's new" })).toHaveAttribute("href", "/whats-new/");
   await page.keyboard.press("Tab");
-  await expect(source).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "Explore work" })).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "Explore thinking" })).toBeFocused();
+  await expect(page.getByRole("link", { name: "How it works" })).toBeFocused();
   if ((page.viewportSize()?.width ?? 0) <= 640) {
     for (const name of ["Explore work", "Explore thinking"]) {
       const box = await page.getByRole("link", { name }).boundingBox();
@@ -59,52 +55,49 @@ test("homepage referral targets remain usable at 320px", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
-test("About Preview explains the project and its independent deployment boundary", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("link", { name: "About" }).click();
-  await expect(page).toHaveURL(/\/about\/$/u);
-  await expect(page).toHaveTitle("About Preview — How it works and why it exists");
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "index,follow");
-  const description = "How Preview shares interactive HTML and lets authorized AI clients and agents manage content, links and aggregate analytics through MCP.";
-  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", description);
-  await expect(page.locator('meta[property="og:description"]')).toHaveAttribute("content", description);
-  await expect(page.locator('meta[name="twitter:description"]')).toHaveAttribute("content", description);
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/about\/$/u);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("A small tool for sharing work without flattening it.");
-  const sectionNames = ["Why I built Preview", "From HTML to a shareable link", "Work through an AI client or agent", "A few useful signals", "A small, inspectable project", "Built for one owner"];
-  for (const name of sectionNames) {
-    await expect(page.getByRole("heading", { name })).toBeVisible();
+test("home presents the approved story and removes About navigation", async ({ page }) => {
+  await page.goto("/?utm_source=test");
+  await expect(page.locator(".home-hero .lede")).toHaveText("Preview is how I share interactive HTML reports, prototypes and demos without deploying a separate website or turning them into static attachments.");
+  await expect(page.locator("#sharing > div:first-child > p")).toHaveText([
+    "Reports, demos and prototypes stay interactive in the browser. Manage publications and links in the owner library, and attach an optional PDF companion when it helps.",
+    "Anyone with a valid share link can open it until it expires or is revoked. Share links only with the people you want to have access.",
+    "When HTML changes, confirm the retained PDF for the new version or replace it before sharing it again.",
+  ]);
+  await expect(page.locator("#agents > div:first-child > p")).toHaveText([
+    "I can publish and update HTML, manage share links and PDF companions, and inspect aggregate engagement through my AI assistant using Preview’s authenticated Model Context Protocol (MCP) interface.",
+    "These are owner operations: a shared link does not grant MCP access.",
+  ]);
+  const story = page.locator(".home-block.home-split").filter({ hasText: "Why I built Preview" });
+  await expect(story.locator("div:nth-child(2) > p")).toHaveText([
+    "I wanted to share work in the browser as it was meant to be experienced. I also wanted publishing and updating documents to fit naturally into the way I work with my AI assistant, without having to manage a separate deployment for every deliverable.",
+    "Preview is a personal, single-owner tool with MIT-licensed source. One Cloudflare Worker and D1 database serve separate application and content origins; uploaded HTML runs in a sandboxed iframe.",
+    "I developed Preview specification-first, with AI-assisted implementation and review. Product decisions, deployment authority and final ownership remain mine.",
+    "Fork it for an independent deployment. Preview is not a hosted service for third parties or a public directory, and there is no support SLA or guaranteed roadmap.",
+  ]);
+  await expect(story.locator("a")).toHaveText(["Read the self-hosting guide ↗", "Explore the source on GitHub"]);
+  await expect(story.locator("a").nth(0)).toHaveAttribute("href", "https://github.com/carlocaprini/preview/blob/main/docs/self-hosting.md");
+  await expect(story.locator("a").nth(1)).toHaveAttribute("href", "https://github.com/carlocaprini/preview");
+  await expect(page.getByRole("link", { name: "Explore the MCP guide ↗" })).toHaveAttribute("href", "https://github.com/carlocaprini/preview/blob/main/docs/mcp.md");
+  expect(await page.locator(".home-nav a").evaluateAll((links) => links.map((link) => link.getAttribute("href")))).toEqual(["#how-it-works", "#sharing", "#analytics", "#agents"]);
+  await expect(page.locator('a[href^="/about"]')).toHaveCount(0);
+  await expect(page.locator(".home-nav a")).toHaveText(["How it works", "Sharing", "Analytics", "MCP"]);
+  for (const path of ["/privacy/", "/whats-new/"]) {
+    await page.goto(path);
+    await expect(page.locator('a[href^="/about"]')).toHaveCount(0);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex,nofollow,noarchive");
   }
-  await expect(page.locator(".info-section > h2")).toHaveText(sectionNames);
-  await expect(page.getByText("Preview has an authenticated Model Context Protocol (MCP) interface.", { exact: false })).toBeVisible();
-  await expect(page.getByText("These are owner operations. Opening a shared link does not grant access to MCP.")).toBeVisible();
-  await expect(page.getByText("An MCP interface supports the publishing workflow.")).toHaveCount(0);
-  await expect(page.locator("header.top").getByRole("link", { name: "About" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("link", { name: "See Preview in action" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Explore Carlo’s work" })).toHaveCount(0);
-  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/favicon.svg");
-  const source = page.getByRole("link", { name: "Explore the source on GitHub" });
-  await expect(source).toHaveAttribute("href", "https://github.com/carlocaprini/preview");
-  await expect(source).toHaveAttribute("target", "_blank");
-  await expect(source).toHaveAttribute("rel", "noopener noreferrer");
-  const guide = page.getByRole("link", { name: "self-hosting guide" });
-  await expect(guide).toHaveAttribute("href", "https://github.com/carlocaprini/preview/blob/main/docs/self-hosting.md");
-  await expect(guide).toHaveAttribute("target", "_blank");
-  await expect(guide).toHaveAttribute("rel", "noopener noreferrer");
-  const mcpGuide = page.getByRole("link", { name: "MCP setup and tool guide" });
-  await expect(mcpGuide).toHaveAttribute("href", "https://github.com/carlocaprini/preview/blob/main/docs/mcp.md");
-  await expect(mcpGuide).toHaveAttribute("target", "_blank");
-  await expect(mcpGuide).toHaveAttribute("rel", "noopener noreferrer");
-  await expect(page.getByRole("link", { name: "Read the privacy notice" })).toHaveAttribute("href", "/privacy/");
-  await expect(page.getByRole("link", { name: "Privacy", exact: true })).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
 test("the example runs through a genuine locally published share", async ({ page, context }) => {
+  expect((await context.request.get("/test/example-home?share=invalid")).status()).toBe(404);
   const response = await context.request.post("/test/live-example-fixtures");
   expect(response.status()).toBe(201);
   const fixture = (await response.json()) as { linkUrl: string };
-  await page.goto(fixture.linkUrl);
+  await page.goto(`/test/example-home?share=${encodeURIComponent(fixture.linkUrl)}`);
+  const action = page.getByRole("link", { name: "See Preview in action" });
+  await expect(action).toHaveAttribute("href", fixture.linkUrl);
+  await action.click();
+  await expect(page).toHaveURL(fixture.linkUrl);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex,nofollow,noarchive");
   const iframe = page.locator("iframe");
   await expect(iframe).toHaveAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-modals allow-popups");
@@ -124,11 +117,11 @@ test("privacy notice states aggregate measurement and retention boundaries", asy
   await page.goto("/privacy/");
   await expect(page).toHaveTitle("Privacy — Preview");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Small, aggregate signals—not reader profiles.");
-  await expect(page.getByText("for up to 24 hours", { exact: false })).toBeVisible();
+  await expect(page.getByText("Receipts expire after 24 hours", { exact: false })).toBeVisible();
   await expect(page.getByText("no automatic time-based deletion", { exact: false })).toBeVisible();
   await expect(page.getByText("Readers do not receive an identity cookie", { exact: false })).toBeVisible();
-  await expect(page.getByText("Last updated: 6 November 2026")).toBeVisible();
-  await expect(page.locator("header.top").getByRole("link", { name: "About" })).toHaveAttribute("href", "/about/");
+  await expect(page.getByText("Last updated: 25 December 2026")).toBeVisible();
+  await expect(page.locator("header.top").getByRole("link", { name: "About" })).toHaveCount(0);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex,nofollow,noarchive");
   await expect(page.getByRole("link", { name: "contact route on Carlo’s site" })).toHaveAttribute(
     "href",
