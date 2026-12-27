@@ -60,3 +60,24 @@ It also stores aggregate completed PDF deliveries and the last delivery timestam
 It stores no raw IP address, fingerprint, cookie identifier, recipient identity, per-session history, click events, or individual timeline. Random measurement receipts expire after 24 hours solely to make retries idempotent; they contain no identity or event metadata and are removed by scheduled or opportunistic cleanup, which can be delayed. A link label is an owner note, not a verified reader.
 
 The parent can measure its own visibility and iframe load. It cannot truthfully observe arbitrary cross-origin document scroll position without injecting cooperative code. V1 therefore does not report scroll or section depth. This preserves the approved requirement to prefer fewer honest measures over false precision.
+
+## Outbound site referrals
+
+Preview-managed links to the canonical personal site use `utm_source=preview`
+and `utm_medium=referral`. Public page links use `utm_campaign=public_pages`:
+Home links to `/work/`, `/thinking/`, and `/#contact` use `home`; the Privacy
+contact link uses `privacy`; unavailable-share and generic not-found links to
+`/work/` use `unavailable` and `not_found`, respectively. About redirects to
+Home, and What's new has no direct personal-site link.
+
+The public shared viewer's two footer links use `utm_campaign=shared_content`
+and `utm_content=doc_<32 lowercase hex>`, derived from the stable content UUID
+without hyphens. The identifier is independent of versions and share links; it
+contains no bearer token, title, recipient, or link label. Owner preview links
+are intentionally untagged. Internal links and URLs inside uploaded content are
+not tagged or rewritten. Existing destination queries and fragments are
+preserved, with the query before the fragment.
+
+The destination's acceptance of these values is configured separately. These
+URL parameters do not establish that analytics data was collected or that a
+user was tracked across domains.

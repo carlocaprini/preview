@@ -340,7 +340,9 @@ describe("public and owner viewing", () => {
     const page = await shell.text();
     const source = iframeSource(page);
     expect(shell.status).toBe(200);
-    expect(page).not.toContain("utm_source");
+    expect(anchorHref(page, "Carlo Caprini")).toBe("https://carlocaprini.com/");
+    expect(anchorHref(page, "Explore work")).toBe("https://carlocaprini.com/work/");
+    expect(page).not.toContain("utm_");
     expect(await (await handleRequest(new Request(source), env, anonymous)).text()).toBe("<h1>Unshared</h1>");
     const tampered = new URL(source);
     tampered.pathname = tampered.pathname.replace("/preview/", "/preview/x");
