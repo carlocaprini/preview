@@ -79,6 +79,7 @@ describe("stateless MCP contract", () => {
       "preview_revoke_share_link",
       "preview_start_pdf_upload",
       "preview_update_share_link_expiry",
+      "preview_update_sharing_preview",
       "preview_upload_version",
     ]);
     expect(listed.tools.find((tool) => tool.name === "preview_list_contents")?.annotations).toMatchObject({
@@ -208,6 +209,19 @@ describe("stateless MCP contract", () => {
       title: "Client review — final",
       publication: { activeVersionId: plan.versionId },
     });
+
+    const sharing = await client.callTool({ name: "preview_update_sharing_preview", arguments: {
+      contentId: plan.contentId,
+      expected: { title: "Client review — final", description: null, enabled: false },
+      desired: { title: "Client review — final", description: "  Synthetic description  ", enabled: true },
+    } });
+    expect(sharing.structuredContent).toMatchObject({ sharingPreview: { enabled: true, description: "Synthetic description", effectiveTitle: "Client review — final" } });
+    const staleSharing = await client.callTool({ name: "preview_update_sharing_preview", arguments: {
+      contentId: plan.contentId,
+      expected: { title: "Original admin name", description: null, enabled: false },
+      desired: { title: "Stale", description: null, enabled: true },
+    } });
+    expect(staleSharing.isError).toBe(true);
 
     const retried = await client.callTool({
       name: "preview_rename_content",

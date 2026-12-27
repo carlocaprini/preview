@@ -1,3 +1,4 @@
+import { normalizeSharingSettings, resolveSharingPreview, type SharingSettings } from "../domain/sharing-preview.ts";
 import { decodeCursor, encodeCursor } from "../domain/cursor.ts";
 import { shareTokenForId } from "../domain/links.ts";
 import { D1PdfRepository } from "./pdf.ts";
@@ -68,6 +69,7 @@ export interface ContentMetadata {
         activatedAt: string;
       };
   sharing: { totalLinkCount: number; activeLinkCount: number };
+  sharingPreview: ReturnType<typeof resolveSharingPreview>;
   pdfCompanion: {
     state: "none" | "current" | "outdated";
     pdfId?: string;
@@ -244,7 +246,7 @@ export class D1AdminRepository {
   async contentMetadata(contentId: string, now = new Date()): Promise<ContentMetadata | null> {
     const row = await this.db
       .prepare(
-        `SELECT c.id,c.title,c.created_at,c.updated_at,c.active_version_id,
+        `SELECT c.id,c.title,c.share_description,c.share_metadata_enabled,c.created_at,c.updated_at,c.active_version_id,
                 cv.status,cv.source_format,cv.total_bytes,cv.activated_at,
                 (SELECT COUNT(*) FROM version_asset va WHERE va.version_id = c.active_version_id) AS file_count,
                 (SELECT COUNT(*) FROM share_link sl WHERE sl.content_id = c.id) AS total_link_count,
@@ -276,6 +278,7 @@ export class D1AdminRepository {
           }
         : { state: "unpublished", activeVersionId: null, sourceFormat: null, fileCount: 0, totalBytes: 0, activatedAt: null },
       sharing: { totalLinkCount: Number(row.total_link_count), activeLinkCount: Number(row.active_link_count) },
+      sharingPreview: this.sharingPreview(row),
       pdfCompanion: {
         state: pdf.state,
         ...(pdf.id ? { pdfId: pdf.id } : {}),
@@ -285,6 +288,28 @@ export class D1AdminRepository {
         ...(pdf.approvedVersionId !== undefined ? { approvedVersionId: pdf.approvedVersionId } : {}),
       },
     };
+  }
+
+  private sharingPreview(row: Row) {
+    return resolveSharingPreview({ title: String(row.title), description: row.share_description === null ? null : String(row.share_description), enabled: Number(row.share_metadata_enabled) === 1 }, this.appOrigin);
+  }
+
+  async updateSharingPreview(contentId: string, expectedInput: unknown, desiredInput: unknown, now = new Date()) {
+    const expected = normalizeSharingSettings(expectedInput);
+    const desired = normalizeSharingSettings(desiredInput);
+    const read = () => this.db.prepare("SELECT title,share_description,share_metadata_enabled,updated_at FROM content WHERE id = ?").bind(contentId).first<Row>();
+    const matches = (row: Row, settings: SharingSettings) => row.title === settings.title && row.share_description === settings.description && Number(row.share_metadata_enabled) === Number(settings.enabled);
+    let row = await read();
+    if (!row) throw new Error("Content not found");
+    if (matches(row, desired)) return { contentId, changed: false, title: String(row.title), sharingPreview: this.sharingPreview(row), updatedAt: String(row.updated_at) };
+    if (!matches(row, expected)) throw new Error("Content sharing preview changed");
+    const updatedAt = now.toISOString();
+    const update = await this.db.prepare("UPDATE content SET title = ?,share_description = ?,share_metadata_enabled = ?,updated_at = ? WHERE id = ? AND title = ? AND share_description IS ? AND share_metadata_enabled = ?")
+      .bind(desired.title, desired.description, Number(desired.enabled), updatedAt, contentId, expected.title, expected.description, Number(expected.enabled)).run();
+    row = await read();
+    if (!row) throw new Error("Content not found");
+    if ((update.meta.changes ?? 0) !== 1 && !matches(row, desired)) throw new Error("Content sharing preview changed");
+    return { contentId, changed: (update.meta.changes ?? 0) === 1, title: String(row.title), sharingPreview: this.sharingPreview(row), updatedAt: String(row.updated_at) };
   }
 
   async renameContent(
@@ -518,7 +543,7 @@ export class D1AdminRepository {
 
   async contentDetail(contentId: string, now = new Date()) {
     const content = await this.db
-      .prepare("SELECT id,title,active_version_id,created_at,updated_at FROM content WHERE id = ?")
+      .prepare("SELECT id,title,share_description,share_metadata_enabled,active_version_id,created_at,updated_at FROM content WHERE id = ?")
       .bind(contentId)
       .first<Row>();
     if (!content) return null;
@@ -565,6 +590,7 @@ export class D1AdminRepository {
     return {
       id: String(content.id),
       title: String(content.title),
+      sharingPreview: this.sharingPreview(content),
       createdAt: String(content.created_at),
       updatedAt: String(content.updated_at),
       activeVersionId: content.active_version_id === null ? null : String(content.active_version_id),

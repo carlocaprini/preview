@@ -9,6 +9,7 @@ export interface SharedView {
   contentId?: string;
   snapshotId?: string;
   hasPdf?: boolean;
+  sharing?: { title: string; description: string | null; enabled: boolean };
 }
 
 export interface AssetResponse {
@@ -37,6 +38,7 @@ export class ViewerService {
       contentId: resolved.contentId,
       snapshotId: resolved.snapshotId,
       hasPdf: resolved.hasPdf,
+      sharing: resolved.sharing,
     };
   }
 

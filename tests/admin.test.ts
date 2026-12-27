@@ -224,7 +224,7 @@ describe("MCP content metadata", () => {
       sharing: { totalLinkCount: 1, activeLinkCount: 0 },
       pdfCompanion: { state: "none" },
     });
-    expect(JSON.stringify(metadata)).not.toMatch(/url|aggregates|versions/iu);
+    expect(JSON.stringify(metadata)).not.toMatch(/"url"|aggregates|versions/iu);
   });
 
   it("returns only the current ready version and authoritative PDF approval state", async () => {

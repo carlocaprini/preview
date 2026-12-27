@@ -81,3 +81,5 @@ preserved, with the query before the fragment.
 The destination's acceptance of these values is configured separately. These
 URL parameters do not establish that analytics data was collected or that a
 user was tracked across domains.
+
+Share-card settings belong to content, default to disabled, and are resolved only after a bearer link and ready version pass validation. Owner UI and MCP use the same guarded update; the static common image comes from the configured app origin. Social metadata does not change content-origin isolation or authorization.

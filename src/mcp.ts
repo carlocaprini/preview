@@ -80,6 +80,17 @@ function createServer(env: PreviewEnv): McpServer {
     },
   );
 
+  const sharingSettings = z.object({ title: z.string(), description: z.string().nullable(), enabled: z.boolean() });
+  server.registerTool(
+    "preview_update_sharing_preview",
+    {
+      description: "Atomically update the document title and link-preview disclosure settings using the expected current state.",
+      inputSchema: z.object({ contentId: z.string().uuid(), expected: sharingSettings, desired: sharingSettings }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ contentId, expected, desired }) => result(await admin.updateSharingPreview(contentId, expected, desired)),
+  );
+
   server.registerTool(
     "preview_rename_content",
     {

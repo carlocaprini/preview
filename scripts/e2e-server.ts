@@ -3,6 +3,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { adminPage, homePage, loginPage, privacyPage, unavailablePage, viewerPage, whatsNewPage } from "../src/ui/pages.ts";
+import { routeAdminApi } from "../src/api/admin.ts";
+import { routeOwnerViewerApi } from "../src/api/viewer.ts";
+import { routePublishingApi } from "../src/api/publishing.ts";
+import { authenticateOwner, isSameOriginMutation } from "../src/security/auth.ts";
+import { resolveSharingPreview } from "../src/domain/sharing-preview.ts";
 import { routeAuthApi } from "../src/api/auth.ts";
 import { routeAnalyticsApi } from "../src/api/analytics.ts";
 import { D1PublishingRepository } from "../src/data/repository.ts";
@@ -98,6 +103,17 @@ createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
   response.setHeader("referrer-policy", "no-referrer");
   response.setHeader("cache-control", "no-store");
+  if (request.method === "POST" && url.pathname === "/test/sharing-fixture") {
+    const fixture = await createPublishedFixture("Synthetic document", "First link", "<h1>Synthetic</h1>");
+    database.raw.prepare("DELETE FROM share_link WHERE id = ?").run(fixture.linkId);
+    return send(response, JSON.stringify(fixture), "application/json; charset=utf-8", 201);
+  }
+  if (url.pathname.startsWith("/api/admin/")) {
+    const incoming = await fetchRequest(request, appOrigin);
+    if (!(await authenticateOwner(incoming, env)).authorized) return relay(response, new Response("Unauthorized", { status: 401 }));
+    if (!isSameOriginMutation(incoming, env)) return relay(response, new Response("Forbidden", { status: 403 }));
+    return relay(response, await routeAdminApi(incoming, env) ?? await routePublishingApi(incoming, env) ?? await routeOwnerViewerApi(incoming, env) ?? new Response("Not found", { status: 404 }));
+  }
   if (request.method === "POST" && url.pathname === "/test/live-example-fixtures") {
     const fixture = await createPublishedFixture("Preview — Live example", "Browser live example", liveExampleSource);
     return send(response, JSON.stringify(fixture), "application/json; charset=utf-8", 201);
@@ -123,17 +139,18 @@ createServer(async (request, response) => {
     return relay(response, routed ?? new Response("Not found", { status: 404 }));
   }
   const share = url.pathname.match(/^\/s\/(.+)$/u);
-  if (request.method === "GET" && share?.[1]) {
+  if ((request.method === "GET" || request.method === "HEAD") && share?.[1]) {
     const resolved = await viewer.resolveSharedView(share[1]);
-    if (resolved.state !== "active" || !resolved.contentId || !resolved.snapshotId) {
+    if (resolved.state !== "active" || !resolved.contentId || !resolved.snapshotId || !resolved.sharing) {
       return send(response, unavailablePage(), "text/html; charset=utf-8", resolved.state === "invalid" ? 404 : 410);
     }
     const source = `${contentOrigin}/s/${encodeURIComponent(share[1])}/v/${resolved.snapshotId}/index.html`;
-    return send(
-      response,
-      viewerPage(source, { token: share[1], contentId: resolved.contentId, snapshotId: resolved.snapshotId }),
-      "text/html; charset=utf-8",
-    );
+    return send(response, viewerPage(source, { token: share[1], contentId: resolved.contentId, snapshotId: resolved.snapshotId }, { ...resolveSharingPreview(resolved.sharing, appOrigin), shareUrl: `${appOrigin}/s/${encodeURIComponent(share[1])}` }), "text/html; charset=utf-8");
+  }
+  if (url.pathname === "/assets/preview-social.png") {
+    const image = readFileSync(`${root}/src/assets/preview-social.png`);
+    response.writeHead(200, { "content-type": "image/png" });
+    return response.end(image);
   }
   if (url.pathname === "/assets/admin.js") return send(response, adminScript, "text/javascript; charset=utf-8");
   if (url.pathname === "/assets/login.js") return send(response, loginScript, "text/javascript; charset=utf-8");
@@ -212,7 +229,7 @@ async function createAnalyticsFixture(): Promise<{ linkUrl: string; linkId: stri
   );
 }
 
-async function createPublishedFixture(title: string, label: string, html: string): Promise<{ linkUrl: string; linkId: string }> {
+async function createPublishedFixture(title: string, label: string, html: string): Promise<{ linkUrl: string; linkId: string; contentId: string }> {
   const payload = new TextEncoder().encode(html);
   const plan = await publishing.createContent({
     title,
@@ -231,7 +248,7 @@ async function createPublishedFixture(title: string, label: string, html: string
   await publishing.commit(plan.uploadId);
   const link = await publishing.createShareLink({ contentId: plan.contentId, label, validForSeconds: null });
   const row = database.raw.prepare("SELECT id FROM share_link WHERE content_id = ?").get(plan.contentId) as { id: string };
-  return { linkUrl: link.url, linkId: row.id };
+  return { linkUrl: link.url, linkId: row.id, contentId: plan.contentId };
 }
 
 function analyticsState(linkId: string) {

@@ -7,6 +7,7 @@ export interface ShareResolution {
   versionId?: string;
   snapshotId?: string;
   hasPdf?: boolean;
+  sharing?: { title: string; description: string | null; enabled: boolean };
 }
 
 export interface ResolvedAsset {
@@ -34,7 +35,7 @@ export class D1ViewerRepository {
   async resolveShare(linkId: string, now: Date): Promise<ShareResolution | null> {
     const row = await this.db
       .prepare(
-        `SELECT sl.id AS link_id,sl.content_id,sl.expires_at,sl.revoked_at,
+        `SELECT sl.id AS link_id,sl.content_id,sl.expires_at,sl.revoked_at,c.title,c.share_description,c.share_metadata_enabled,
                 cv.id AS version_id,cv.public_snapshot_id,cv.status AS version_status,
                 CASE WHEN c.pdf_approved_html_version_id = c.active_version_id AND p.status = 'ready' THEN 1 ELSE 0 END AS has_pdf
            FROM share_link sl
@@ -60,6 +61,7 @@ export class D1ViewerRepository {
       versionId: String(row.version_id),
       snapshotId: String(row.public_snapshot_id),
       hasPdf: Number(row.has_pdf) === 1,
+      sharing: { title: String(row.title), description: row.share_description === null ? null : String(row.share_description), enabled: Number(row.share_metadata_enabled) === 1 },
     };
   }
 

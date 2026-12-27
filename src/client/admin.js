@@ -237,6 +237,37 @@ async function renderLibrary() {
     + libraryGroup("internal-docs", "Internal Docs", internal, "No internal documents.");
 }
 
+function sharingPanel(item) {
+  const preview = item.sharingPreview;
+  return `<section class="panel sharing-panel"><header><h2>Sharing preview</h2></header><form id="sharing-preview-form"><p>These details are shown in previews of all active links for this document. Only include text that you are comfortable sharing. Messaging and social services may keep a cached copy even after a link expires or is revoked.</p><label>Document title<input name="title" required maxlength="160" value="${escapeHtml(item.title)}"></label><label for="sharing-description">Description</label><textarea id="sharing-description" name="description" maxlength="200" rows="3" aria-describedby="description-hint">${escapeHtml(preview.description || "")}</textarea><small id="description-hint"><span id="description-count">${(preview.description || "").length}</span>/200 · 80–150 characters recommended</small><label class="sharing-toggle"><input type="checkbox" name="enabled" ${preview.enabled ? "checked" : ""}> Show document title and description in link previews</label><div class="sharing-card"><img src="/assets/preview-social.png" alt=""><div><strong id="card-title"></strong><p id="card-description"></p></div></div><div class="actions"><button class="button secondary" type="button" data-action="sharing-cancel">Cancel</button><button class="button" type="submit">Save preview</button></div></form></section>`;
+}
+
+function setupSharing(item) {
+  const form = root.querySelector("#sharing-preview-form");
+  const expected = { title: item.title, description: item.sharingPreview.description, enabled: item.sharingPreview.enabled };
+  const refresh = () => {
+    root.querySelector("#description-count").textContent = String(form.elements.description.value.length);
+    root.querySelector("#card-title").textContent = form.elements.enabled.checked ? form.elements.title.value.trim() : "Preview — Shared document";
+    root.querySelector("#card-description").textContent = form.elements.enabled.checked && form.elements.description.value.trim() ? form.elements.description.value.trim() : "View a shared document in Preview.";
+  };
+  form.addEventListener("input", refresh);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    try {
+      await api(`/api/admin/contents/${contentId}/sharing-preview`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ expected, desired: { title: form.elements.title.value, description: form.elements.description.value, enabled: form.elements.enabled.checked } }) });
+      await renderDetail();
+      root.querySelector("#sharing-preview-form input[name=title]").focus();
+      flash("Sharing preview saved.");
+    } catch (error) {
+      flash(error instanceof Error ? error.message : "Could not save preview", "error");
+      button.disabled = false;
+    }
+  });
+  refresh();
+}
+
 async function renderDetail() {
   const item = await api(`/api/admin/contents/${contentId}`);
   const active = (item.versions || []).find((version) => version.id === item.activeVersionId);
@@ -247,13 +278,18 @@ async function renderDetail() {
   const contentMeta = active
     ? `${escapeHtml(active.sourceFormat.toUpperCase())} · Updated ${formatDate(item.updatedAt)}`
     : `Updated ${formatDate(item.updatedAt)}`;
-  root.innerHTML = `<a class="back" href="/admin">← Library</a><section class="detail-head"><div><h1>${escapeHtml(item.title)}</h1><p class="detail-meta">${contentMeta}</p></div><div class="actions"><a class="button secondary" href="/api/admin/contents/${item.id}/preview" target="_blank" rel="noopener">Open preview</a><button class="button secondary" data-action="version">Update HTML</button><button class="button" data-action="link">Create link</button></div></section><section class="metric-row" aria-label="Content engagement"><div><span>Meaningful views</span><strong>${views}</strong></div><div><span>Visible time</span><strong>${formatDuration(visibleTime)}</strong></div><div><span>PDF downloads</span><strong>${pdfDownloads}</strong></div><div><span>Active links</span><strong>${activeLinks}</strong></div></section>${viewsHistory(item.aggregates)}<div class="detail-grid"><section class="panel"><header><h2>Share links</h2></header>${item.links.length ? `<div class="link-list">${item.links.map((link) => `<article class="link-row"><div><div class="link-title"><strong>${escapeHtml(link.label)}</strong><span class="status ${link.state}">${link.state}</span></div><small>${link.meaningfulViews} views · ${formatDuration(link.activeVisibleMs)} visible · ${link.pdfDownloadsServed} PDF downloads · ${link.expiresAt ? `Expires ${formatDate(link.expiresAt)}` : "No expiry"}</small></div><div class="row-actions"><button class="text-button" data-action="copy" data-url="${escapeHtml(link.url)}">Copy</button>${link.state !== "revoked" ? `<button class="text-button" data-action="expiry" data-id="${link.id}" data-expiry="${escapeHtml(link.expiresAt || "")}">Edit expiry</button><button class="text-button danger" data-action="revoke" data-id="${link.id}">Revoke</button>` : ""}</div></article>`).join("")}</div>` : '<div class="panel-empty">No links yet. This content is private.</div>'}</section>${pdfPanel(item)}</div>`;
+  root.innerHTML = `<a class="back" href="/admin">← Library</a><section class="detail-head"><div><h1>${escapeHtml(item.title)}</h1><p class="detail-meta">${contentMeta}</p></div><div class="actions"><a class="button secondary" href="/api/admin/contents/${item.id}/preview" target="_blank" rel="noopener">Open preview</a><button class="button secondary" data-action="version">Update HTML</button><button class="button" data-action="link">Create link</button></div></section><section class="metric-row" aria-label="Content engagement"><div><span>Meaningful views</span><strong>${views}</strong></div><div><span>Visible time</span><strong>${formatDuration(visibleTime)}</strong></div><div><span>PDF downloads</span><strong>${pdfDownloads}</strong></div><div><span>Active links</span><strong>${activeLinks}</strong></div></section>${viewsHistory(item.aggregates)}${sharingPanel(item)}<div class="detail-grid"><section class="panel"><header><h2>Share links</h2></header>${item.links.length ? `<div class="link-list">${item.links.map((link) => `<article class="link-row"><div><div class="link-title"><strong>${escapeHtml(link.label)}</strong><span class="status ${link.state}">${link.state}</span></div><small>${link.meaningfulViews} views · ${formatDuration(link.activeVisibleMs)} visible · ${link.pdfDownloadsServed} PDF downloads · ${link.expiresAt ? `Expires ${formatDate(link.expiresAt)}` : "No expiry"}</small></div><div class="row-actions"><button class="text-button" data-action="copy" data-url="${escapeHtml(link.url)}">Copy</button>${link.state !== "revoked" ? `<button class="text-button" data-action="expiry" data-id="${link.id}" data-expiry="${escapeHtml(link.expiresAt || "")}">Edit expiry</button><button class="text-button danger" data-action="revoke" data-id="${link.id}">Revoke</button>` : ""}</div></article>`).join("")}</div>` : '<div class="panel-empty">No links yet. This content is private.</div>'}</section>${pdfPanel(item)}</div>`;
+  setupSharing(item);
 }
 
 root.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-action]");
   if (!button) return;
   const action = button.dataset.action;
+  if (action === "sharing-cancel") {
+    await renderDetail();
+    root.querySelector("#sharing-preview-form input[name=title]").focus();
+  }
   if (action === "upload") uploadDialog();
   if (action === "version") uploadDialog(contentId);
   if (action === "link") linkDialog();
