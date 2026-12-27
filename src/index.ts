@@ -20,7 +20,7 @@ import { consumeLimit, cleanupSecurityState } from "./security/rate-limit.ts";
 import { appHeaders, applyHeaders, contentHeaders } from "./security/headers.ts";
 import { classifyHost } from "./security/hosts.ts";
 import type { PreviewEnv, PreviewExecutionContext } from "./types.ts";
-import { aboutPage, adminPage, homePage, loginPage, privacyPage, unavailablePage, viewerPage, whatsNewPage } from "./ui/pages.ts";
+import { adminPage, homePage, loginPage, privacyPage, unavailablePage, viewerPage, whatsNewPage } from "./ui/pages.ts";
 import { D1ViewerRepository } from "./data/viewer.ts";
 import { D1AssetStore } from "./data/assets.ts";
 import { ViewerService } from "./services/viewer.ts";
@@ -52,20 +52,20 @@ async function routeApp(request: Request, env: PreviewEnv, ctx: PreviewExecution
   const appOrigin = new URL(env.APP_ORIGIN).origin;
   const publicIndexing = env.ENVIRONMENT === "production";
 
-  if (request.method === "GET" && url.pathname === "/") {
-    return applyHeaders(html(homePage(appOrigin, publicIndexing)), appHeaders(env, { indexable: publicIndexing }));
+  if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/") {
+    const response = html(homePage(appOrigin, publicIndexing));
+    return applyHeaders(request.method === "HEAD" ? new Response(null, { headers: response.headers }) : response, appHeaders(env, { indexable: publicIndexing }));
   }
 
-  if (request.method === "GET" && (url.pathname === "/whats-new" || url.pathname === "/whats-new/")) {
+  if (request.method === "GET" && url.pathname === "/whats-new") {
+    return applyHeaders(new Response(null, { status: 308, headers: { Location: `/whats-new/${url.search}` } }), appHeaders(env));
+  }
+  if (request.method === "GET" && url.pathname === "/whats-new/") {
     return applyHeaders(html(whatsNewPage()), appHeaders(env));
   }
 
-  if (request.method === "GET" && url.pathname === "/about") {
-    return applyHeaders(new Response(null, { status: 308, headers: { Location: "/about/" } }), appHeaders(env));
-  }
-
-  if (request.method === "GET" && url.pathname === "/about/") {
-    return applyHeaders(html(aboutPage(appOrigin, publicIndexing)), appHeaders(env, { indexable: publicIndexing }));
+  if ((request.method === "GET" || request.method === "HEAD") && (url.pathname === "/about" || url.pathname === "/about/")) {
+    return applyHeaders(new Response(null, { status: 308, headers: { Location: `/${url.search}` } }), appHeaders(env, { indexable: publicIndexing }));
   }
 
   if (request.method === "GET" && url.pathname === "/privacy") {
@@ -90,7 +90,7 @@ async function routeApp(request: Request, env: PreviewEnv, ctx: PreviewExecution
     if (!publicIndexing) {
       return applyHeaders(new Response("Not found", { status: 404 }), appHeaders(env));
     }
-    const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${appOrigin}/</loc></url><url><loc>${appOrigin}/about/</loc></url></urlset>\n`;
+    const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${appOrigin}/</loc></url></urlset>\n`;
     return applyHeaders(new Response(body, { headers: { "Content-Type": "application/xml; charset=utf-8" } }), appHeaders(env, { indexable: true }));
   }
 
