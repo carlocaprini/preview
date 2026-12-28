@@ -61,6 +61,7 @@ test("home presents the approved story and removes About navigation", async ({ p
   await expect(page.locator("#sharing > div:first-child > p")).toHaveText([
     "Reports, demos and prototypes stay interactive in the browser. Manage publications and links in the owner library, and attach an optional PDF companion when it helps.",
     "Anyone with a valid share link can open it until it expires or is revoked. Share links only with the people you want to have access.",
+    "You can choose to show a document’s title and a short description in previews of its active share links. Otherwise, links use Preview’s generic card.",
     "When HTML changes, confirm the retained PDF for the new version or replace it before sharing it again.",
   ]);
   await expect(page.locator("#agents > div:first-child > p")).toHaveText([
