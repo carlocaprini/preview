@@ -1,5 +1,13 @@
 # Preview changelog
 
+## 0.2.1
+
+### Patch Changes
+
+- 93fe402: <!-- novita -->
+  The homepage now explains the optional document title and description in share-link previews.
+  <!-- /novita -->
+
 ## 0.2.0
 
 ### Minor Changes
